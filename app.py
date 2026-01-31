@@ -28,10 +28,14 @@ st.set_page_config(
 # Custom CSS - Dark Mode SaaS Styling
 st.markdown("""
 <style>
-    /* Hide Streamlit branding */
+    /* Hide the 3-dot menu in the top right */
     #MainMenu {visibility: hidden;}
+    
+    /* Hide the 'Deploy' button if visible */
+    .stDeployButton {display: none;}
+    
+    /* Hide the footer "Made with Streamlit" */
     footer {visibility: hidden;}
-    header {visibility: hidden;}
     
     /* Dark mode background */
     .stApp {

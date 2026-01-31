@@ -1,215 +1,161 @@
-# 🌍 AeroGuard
+# AeroGuard Enterprise
 
-**Air Quality Forecasting & Health Risk Assessment System**
+Production-grade air quality forecasting and spatial interpolation platform. Real-time PM2.5 prediction with WHO-compliant risk assessment.
 
-An advanced AI-powered system that combines time-series forecasting, spatial interpolation, and explainable AI to provide actionable air quality insights for different user personas.
+## Architecture
 
----
+**Frontend**: Streamlit dark mode SaaS dashboard  
+**Backend**: Prophet time-series forecasting, IDW spatial interpolation  
+**Data Layer**: Synthetic sensor network simulation (8 nodes, 30-day historical)  
+**Storage**: Pickle model persistence, CSV data storage
 
-## 🎯 Project Overview
-
-AeroGuard is an end-to-end system designed to:
-- **Forecast** air quality levels using Prophet/XGBoost
-- **Interpolate** spatial data using IDW for complete coverage
-- **Explain** predictions using human-readable insights
-- **Assess** health risks for different user personas
-- **Visualize** data with interactive heatmaps and dashboards
-
----
-
-## 👥 User Personas
-
-1. **Children/Elderly** - High sensitivity to air pollutants
-2. **Outdoor Workers/Athletes** - High exposure duration
-3. **General Public** - Standard risk assessment
-
----
-
-## 🛠️ Tech Stack
-
-| Component | Technology |
-|-----------|-----------|
-| Language | Python 3.10+ |
-| Frontend | Streamlit + Custom CSS |
-| Data Processing | Pandas, NumPy |
-| ML/Forecasting | Prophet, XGBoost |
-| Explainability | Rule-based + SHAP |
-| Spatial Analysis | IDW, Scipy |
-| Visualization | Folium, Plotly |
-
----
-
-## 📁 Project Structure
+### System Components
 
 ```
-AeroGuard/
-├── app.py                     # Main Streamlit application
-├── data_gen.py               # Synthetic data generator
-├── forecasting_engine.py     # Prophet-based ML engine
-├── spatial_engine.py         # IDW spatial interpolation
-├── requirements.txt          # Python dependencies
-├── data/                     # Generated data files
-│   └── air_quality_data.csv
-├── models/                   # Trained ML models
-│   └── prophet_pm25.pkl
-├── utils/                    # Utility functions
-│   └── aqi_utils.py         # AQI calculations
-└── assets/                   # Static assets
+├── app.py                    # Main Streamlit application (sidebar navigation)
+├── forecasting_engine.py     # Prophet forecasting & explainability
+├── spatial_engine.py         # IDW interpolation & Folium heatmaps
+├── data_gen.py               # Synthetic data generation
+└── utils/
+    └── aqi_utils.py          # WHO AQI calculations & risk classification
 ```
 
 ---
 
-## 🚀 Quick Start
+## Installation
 
-### 1. Install Dependencies
+### Prerequisites
+- Python 3.9+
+- pip
+
+### Setup
 
 ```bash
-pip install -r requirements.txt
+# Clone repository
+git clone <repository-url>
+cd AeroGuard
+
+# Install dependencies
+pip3 install -r requirements.txt
+
+# Generate synthetic data
+python3 data_gen.py
+
+# Launch application
+python3 -m streamlit run app.py
 ```
 
-### 2. Generate Synthetic Data
-
-```bash
-python data_gen.py
-```
-
-This will create 30 days of hourly air quality data for 8 sensor locations.
-
-### 3. Run the Application
-
-```bash
-streamlit run app.py
-```
-
-### 4. Explore Features
-
-**Data Overview Tab:**
-- View raw sensor data
-- Statistical summaries
-- Sensor location details
-
-**12-Hour Forecast Tab:**
-- Click "Train Model" to train Prophet forecaster
-- View interactive forecast chart with confidence intervals
-- Read AI-generated explanations for each hour
-- Check risk classifications
-
-**Map View Tab:**
-- Interactive heatmap with IDW spatial interpolation
-- Adjust grid resolution (20-80)
-- Toggle sensor markers
-- WHO color-coded risk zones
+**Access**: http://localhost:8501
 
 ---
 
-## 📊 Data Features
+## Forecasting Methodology
 
-The synthetic data generator creates realistic patterns including:
+### Ensemble Hybrid Approach
 
-- **PM2.5 & PM10** - Particulate matter concentrations
-- **Temperature** - Ambient temperature (°C)
-- **Humidity** - Relative humidity (%)
-- **Wind Speed** - Wind velocity (km/h)
-- **Traffic Density** - Traffic intensity score (0-100)
-
-**Realistic Patterns:**
-- ✅ Rush hour pollution spikes (8-10 AM, 6-9 PM)
-- ✅ Wind dispersion effects
-- ✅ Weekend traffic reduction
-- ✅ Location-specific baselines (Industrial vs Park)
-- ✅ Diurnal temperature variations
-
----
-
-## 📈 Current Status
-
-**Stage 1: Data Foundation** ✅
-- [x] Synthetic data generator
-- [x] Project structure
-- [x] Basic Streamlit app
-- [x] Data verification
-
-**Stage 2: ML Models & Forecasting** ✅
-- [x] Prophet-based time-series forecasting
-- [x] 12-hour ahead PM2.5 predictions
-- [x] WHO-based risk classification
-- [x] Human-readable explanations
-- [x] Interactive Plotly visualizations
-
-**Stage 3: Spatial Intelligence** ✅
-- [x] IDW spatial interpolation
-- [x] Folium heatmap visualization
-- [x] Interactive Map View tab
-- [x] WHO color-coded risk zones
-- [x] Real-time grid generation
-
-**Future Enhancements:** ⏳
-- [ ] SHAP model explainability
-- [ ] Kriging interpolation comparison
-- [ ] Persona-based health advisories
-- [ ] Historical playback animations
-
----
-
-## 🔮 Forecasting Features
-
-### Prophet Time-Series Model
-- Automatic seasonality detection
+**Primary Model**: Facebook Prophet  
+- Multi-variate regression (temperature, humidity, wind speed, traffic density)
+- Automatic seasonality detection (daily, weekly patterns)
 - 95% confidence intervals
-- Multi-variate regression (weather, traffic)
-- Hourly predictions for next 12 hours
 
-### Risk Classification
-Based on WHO PM2.5 air quality standards:
-- 🟢 **Good** (0-50 µg/m³)
-- 🟡 **Moderate** (51-100 µg/m³)
-- 🟠 **Unhealthy for Sensitive** (101-150 µg/m³)
-- 🔴 **Unhealthy** (151-200 µg/m³)
-- 🟣 **Very Unhealthy** (201-300 µg/m³)
-- ⚫ **Hazardous** (300+ µg/m³)
+**Spatial Coverage**: Inverse Distance Weighting (IDW)  
+- Haversine distance calculation for geographic accuracy
+- Configurable grid resolution (20x20 to 80x80)
+- Real-time interpolation (<1s for 50x50 grid)
 
-### Explainability Engine
-Provides human-readable insights such as:
-> "Air quality is elevated due to peak morning traffic congestion combined with stagnant wind conditions limiting pollutant dispersion. Sensitive groups should limit outdoor exposure."
+**Risk Classification**: WHO Air Quality Guidelines 2021  
+- 6-tier system (Good → Hazardous)
+- Dynamic AQI calculation
+- Health impact explanations
 
 ---
 
-## 🗺️ Spatial Interpolation Features
+## Local Deployment
 
-### Inverse Distance Weighting (IDW)
-- Interpolates pollution levels for unsampled areas
-- Power parameter: 2 (distance-weighted averaging)
-- Adjustable grid resolution (20x20 to 80x80)
-- Coverage: City bounding box + 10% margin
+### Quick Start
 
-### Interactive Heatmap
-- **Base layer:** OpenStreetMap tiles
-- **Overlay:** Color-coded PM2.5 interpolation
-- **Markers:** Sensor locations with popup details
-- **Legend:** WHO risk categories
-- **Controls:** Zoom, pan, resolution slider
+```bash
+# 1. Install dependencies
+pip3 install -r requirements.txt
 
-### Visualization
-Green areas = Safe air quality  
-Yellow areas = Moderate pollution  
-Orange/Red areas = Unhealthy conditions  
-Purple/Maroon areas = Hazardous levels
+# 2. Generate data (creates data/air_quality_data.csv)
+python3 data_gen.py
+
+# 3. Run application
+python3 -m streamlit run app.py
+```
+
+### Production Configuration
+
+```bash
+# Hide Streamlit branding (already configured in app.py)
+# CSS injection: #MainMenu, footer, header {visibility: hidden;}
+
+# For external access
+streamlit run app.py --server.address 0.0.0.0 --server.port 8501
+```
+
+### Navigation
+
+- **Dashboard**: System overview, Fresh Air Timer, current sensor readings
+- **Analytics**: 12-hour forecast with historical context and confidence intervals
+- **Geospatial**: Interactive heatmap with adjustable grid resolution
+- **Settings**: Model information and system configuration
 
 ---
 
-## 👨‍💻 Development
+## Features
 
-Built for **Hack-AI-thon** with focus on:
-- **Technical Accuracy** - Robust forecasting & interpolation
-- **Explainability** - Transparent AI decisions
-- **Visual Excellence** - Modern, stunning dark-mode UI
+✅ Sidebar navigation (streamlit-option-menu)  
+✅ Custom Fresh Air Timer with pulsing status indicators  
+✅ Dark mode SaaS aesthetic (#0e1117 background)  
+✅ Hidden Streamlit branding for standalone app feel  
+✅ Prophet-based multi-variate forecasting  
+✅ IDW spatial interpolation with Folium visualization  
+✅ WHO-compliant risk classification  
+✅ Real-time model training capability  
 
 ---
 
-## 📝 License
+## Data Schema
+
+**Sensor Data**:
+```
+timestamp, sensor_id, location_name, location_type, latitude, longitude,
+pm25, pm10, temperature, humidity, wind_speed, wind_direction, traffic_density
+```
+
+**Forecast Output**:
+```
+ds (timestamp), pm25_predicted, pm25_lower, pm25_upper, aqi, risk_category
+```
+
+---
+
+## Technology Stack
+
+**Core**:
+- Streamlit 1.31+ (UI framework)
+- Prophet 1.1+ (forecasting)
+- Scipy 1.11+ (spatial interpolation)
+- Folium 0.15+ (interactive maps)
+
+**Visualization**:
+- Plotly 5.18+ (charts)
+- streamlit-folium 0.15+ (map integration)
+- streamlit-option-menu 0.3+ (navigation)
+
+**ML/Data**:
+- pandas 2.0+ (data manipulation)
+- numpy 1.24+ (numerical operations)
+- scikit-learn 1.3+ (preprocessing)
+
+---
+
+## License
 
 MIT License
 
 ---
 
-**Built with ❤️ for Hack-AI-thon**
+<sub>Built with ❤️ for Hack-AI-thon</sub>

@@ -343,23 +343,20 @@ def render_fresh_air_ring(minutes, color):
         grad_start = "#FF4B4B"
         grad_end = "#FF0000"
     
-    # Format display text
-    if minutes >= 240:
-        display_text = "240+"
-        subtext = "Safe Indefinitely"
-    elif minutes >= 60:
-        display_text = f"{minutes // 60}h {minutes % 60}m" if minutes % 60 else f"{minutes // 60}h"
-        subtext = "Safe Exposure"
-    else:
-        display_text = f"{minutes}"
-        subtext = "Mins Safe"
+    # Format display text to HH:MM
+    hours = int(minutes // 60)
+    mins = int(minutes % 60)
+    display_text = f"{hours:02d}:{mins:02d}"
     
     # Calculate stroke offset for animation (full circle = 283)
     progress = min(minutes, 60) / 60  # Cap at 60 mins for visual consistency
     stroke_offset = 283 - (283 * progress)
     
     return f"""
-    <div style="display: flex; justify-content: center; align-items: center; padding: 20px;">
+    <div style="text-align: center; margin-bottom: 10px;">
+        <div style="font-size: 18px; font-weight: 600; color: #ffffff;">Fresh Air Timer</div>
+    </div>
+    <div style="display: flex; justify-content: center; align-items: center; padding: 10px;">
         <div style="position: relative; width: 220px; height: 220px;">
             <svg viewBox="0 0 100 100" style="transform: rotate(-90deg); width: 100%; height: 100%;">
                 <defs>
@@ -388,14 +385,11 @@ def render_fresh_air_ring(minutes, color):
                 <div style="font-size: 48px; font-weight: 800; color: #FFFFFF; text-shadow: 0 0 10px {grad_start};">
                     {display_text}
                 </div>
-                <div style="font-size: 10px; color: #8b9bb4; letter-spacing: 2px; text-transform: uppercase; margin-top: 5px;">
-                    {subtext}
-                </div>
             </div>
         </div>
     </div>
     <div style="text-align: center; margin-top: 5px;">
-        <div style="font-size: 16px; font-weight: 600; color: #ffffff;">Fresh Air Timer</div>
+        <div style="font-size: 14px; color: #8b9bb4; letter-spacing: 1px;">Plan Activity Accordingly</div>
     </div>
     """
 

@@ -146,7 +146,12 @@ class AirQualityForecaster:
             raise ValueError("Model not trained. Call train() first.")
         
         # Create future dataframe
-        last_timestamp = self.training_data['ds'].max()
+        if self.training_data is not None:
+            last_timestamp = self.training_data['ds'].max()
+        else:
+            # If loaded from file without training data, start from now
+            last_timestamp = pd.Timestamp.now().floor('H')
+            
         future_timestamps = [last_timestamp + timedelta(hours=i+1) for i in range(hours_ahead)]
         
         future = pd.DataFrame({'ds': future_timestamps})
@@ -159,8 +164,19 @@ class AirQualityForecaster:
                     future[col] = future_data[col].values[:hours_ahead]
         else:
             # Use recent averages as estimates
-            for col in ['temperature', 'humidity', 'wind_speed', 'traffic_density']:
-                future[col] = self.training_data[col].tail(24).mean()
+            if self.training_data is not None:
+                for col in ['temperature', 'humidity', 'wind_speed', 'traffic_density']:
+                    future[col] = self.training_data[col].tail(24).mean()
+            else:
+                # Fallback to defaults if no training data available
+                defaults = {
+                    'temperature': 25.0,
+                    'humidity': 60.0,
+                    'wind_speed': 10.0,
+                    'traffic_density': 40.0
+                }
+                for col, val in defaults.items():
+                    future[col] = val
         
         # Add temporal features
         future['hour'] = future['ds'].dt.hour

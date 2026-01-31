@@ -132,7 +132,7 @@ def main():
         return
     
     # Create tabs
-    tab1, tab2 = st.tabs(["📊 Data Overview", "🔮 12-Hour Forecast"])
+    tab1, tab2, tab3 = st.tabs(["📊 Data Overview", "🔮 12-Hour Forecast", "🗺️ Map View"])
     
     # ==================== TAB 1: DATA OVERVIEW ====================
     with tab1:
@@ -383,8 +383,125 @@ def main():
                 "Unhealthy Hours",
                 f"{unhealthy_hours}/12"
             )
+    
+    # ==================== TAB 3: MAP VIEW ====================
+    with tab3:
+        from streamlit_folium import folium_static
+        from spatial_engine import HeatmapGenerator
+        
+        st.subheader("🗺️ Spatial Pollution Map")
+        st.markdown("Interactive heatmap showing interpolated PM2.5 levels across the city using Inverse Distance Weighting (IDW)")
+        
+        # Controls
+        col1, col2, col3 = st.columns([2, 2, 1])
+        
+        with col1:
+            resolution = st.slider(
+                "Grid Resolution",
+                min_value=20,
+                max_value=80,
+                value=50,
+                step=10,
+                help="Higher resolution = smoother map but slower generation"
+            )
+        
+        with col2:
+            show_sensors = st.checkbox("Show Sensor Markers", value=True)
+        
+        with col3:
+            if st.button("🔄 Refresh Map", use_container_width=True):
+                st.rerun()
+        
+        st.markdown("---")
+        
+        # Get latest sensor data
+        latest_data = data.groupby('sensor_id').last().reset_index()
+        
+        # Display current sensor readings
+        st.subheader("📍 Current Sensor Readings")
+        
+        sensor_cols = st.columns(4)
+        for idx, (_, sensor) in enumerate(latest_data.head(4).iterrows()):
+            with sensor_cols[idx]:
+                risk = get_risk_category(sensor['pm25'])
+                emoji = get_risk_emoji(sensor['risk_category']) if 'risk_category' in sensor else "📍"
+                st.metric(
+                    f"{sensor['location_type']}",
+                    f"{sensor['pm25']:.1f} µg/m³",
+                    f"{risk}"
+                )
+        
+        st.markdown("---")
+        
+        # Generate heatmap
+        with st.spinner(f"Generating heatmap with {resolution}x{resolution} grid..."):
+            # Import utilities
+            from utils.aqi_utils import get_risk_category, get_risk_emoji
+            
+            # Get map center
+            center_lat = latest_data['latitude'].mean()
+            center_lon = latest_data['longitude'].mean()
+            
+            # Create heatmap
+            heatmap_gen = HeatmapGenerator(center_lat, center_lon, zoom_start=11)
+            folium_map = heatmap_gen.generate_heatmap(
+                latest_data,
+                resolution=resolution,
+                show_sensors=show_sensors,
+                show_legend=True
+            )
+            
+            # Display map
+            st.subheader("🌍 Interpolated Air Quality Heatmap")
+            folium_static(folium_map, width=1200, height=600)
+        
+        # Map info
+        st.markdown("---")
+        st.subheader("ℹ️ Map Information")
+        
+        info_col1, info_col2 = st.columns(2)
+        
+        with info_col1:
+            st.markdown("""
+            **Interpolation Method:**
+            - Inverse Distance Weighting (IDW)
+            - Power parameter: 2
+            - Grid resolution: {}x{}
+            - Coverage: City bounding box + 10% margin
+            """.format(resolution, resolution))
+        
+        with info_col2:
+            st.markdown("""
+            **Map Features:**
+            - Green areas: Good air quality (0-50 µg/m³)
+            - Yellow areas: Moderate (51-100 µg/m³)
+            - Orange areas: Unhealthy for Sensitive (101-150 µg/m³)
+            - Red areas: Unhealthy (151-200 µg/m³)
+            - Purple areas: Very Unhealthy (201-300 µg/m³)
+            - Maroon areas: Hazardous (300+ µg/m³)
+            """)
+        
+        # Statistics
+        st.markdown("---")
+        st.subheader("📊 Spatial Coverage Statistics")
+        
+        stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
+        
+        with stat_col1:
+            st.metric("Sensors", len(latest_data))
+        
+        with stat_col2:
+            st.metric("Avg PM2.5", f"{latest_data['pm25'].mean():.1f} µg/m³")
+        
+        with stat_col3:
+            st.metric("Peak PM2.5", f"{latest_data['pm25'].max():.1f} µg/m³")
+        
+        with stat_col4:
+            # Most common risk
+            latest_data['risk'] = latest_data['pm25'].apply(get_risk_category)
+            most_common_risk = latest_data['risk'].mode()[0]
+            st.metric("Dominant Risk", most_common_risk)
 
 
 if __name__ == "__main__":
     main()
-

@@ -10,8 +10,8 @@ An advanced AI-powered system that combines time-series forecasting, spatial int
 
 AeroGuard is an end-to-end system designed to:
 - **Forecast** air quality levels using Prophet/XGBoost
-- **Interpolate** spatial data using Kriging for complete coverage
-- **Explain** predictions using SHAP for transparency
+- **Interpolate** spatial data using IDW for complete coverage
+- **Explain** predictions using human-readable insights
 - **Assess** health risks for different user personas
 - **Visualize** data with interactive heatmaps and dashboards
 
@@ -33,8 +33,8 @@ AeroGuard is an end-to-end system designed to:
 | Frontend | Streamlit + Custom CSS |
 | Data Processing | Pandas, NumPy |
 | ML/Forecasting | Prophet, XGBoost |
-| Explainability | SHAP |
-| Spatial Analysis | PyKrige, Scipy |
+| Explainability | Rule-based + SHAP |
+| Spatial Analysis | IDW, Scipy |
 | Visualization | Folium, Plotly |
 
 ---
@@ -46,6 +46,7 @@ AeroGuard/
 ├── app.py                     # Main Streamlit application
 ├── data_gen.py               # Synthetic data generator
 ├── forecasting_engine.py     # Prophet-based ML engine
+├── spatial_engine.py         # IDW spatial interpolation
 ├── requirements.txt          # Python dependencies
 ├── data/                     # Generated data files
 │   └── air_quality_data.csv
@@ -80,17 +81,24 @@ This will create 30 days of hourly air quality data for 8 sensor locations.
 streamlit run app.py
 ```
 
-### 4. Train Forecasting Model
+### 4. Explore Features
 
-- Navigate to the **"12-Hour Forecast"** tab
-- Click **"Train Model"** button
-- Wait for Prophet model training to complete (~30 seconds)
+**Data Overview Tab:**
+- View raw sensor data
+- Statistical summaries
+- Sensor location details
 
-### 5. View Forecasts
+**12-Hour Forecast Tab:**
+- Click "Train Model" to train Prophet forecaster
+- View interactive forecast chart with confidence intervals
+- Read AI-generated explanations for each hour
+- Check risk classifications
 
-- Explore the interactive 12-hour PM2.5 forecast chart
-- Read human-readable explanations for each forecast hour
-- Check risk classifications and health advisories
+**Map View Tab:**
+- Interactive heatmap with IDW spatial interpolation
+- Adjust grid resolution (20-80)
+- Toggle sensor markers
+- WHO color-coded risk zones
 
 ---
 
@@ -127,13 +135,19 @@ The synthetic data generator creates realistic patterns including:
 - [x] WHO-based risk classification
 - [x] Human-readable explanations
 - [x] Interactive Plotly visualizations
-- [ ] Spatial interpolation (Kriging)
-- [ ] SHAP model explainability
 
-**Stage 3: UI/UX** ⏳
-- [ ] Interactive heatmaps
+**Stage 3: Spatial Intelligence** ✅
+- [x] IDW spatial interpolation
+- [x] Folium heatmap visualization
+- [x] Interactive Map View tab
+- [x] WHO color-coded risk zones
+- [x] Real-time grid generation
+
+**Future Enhancements:** ⏳
+- [ ] SHAP model explainability
+- [ ] Kriging interpolation comparison
 - [ ] Persona-based health advisories
-- [ ] Geospatial visualization
+- [ ] Historical playback animations
 
 ---
 
@@ -157,6 +171,29 @@ Based on WHO PM2.5 air quality standards:
 ### Explainability Engine
 Provides human-readable insights such as:
 > "Air quality is elevated due to peak morning traffic congestion combined with stagnant wind conditions limiting pollutant dispersion. Sensitive groups should limit outdoor exposure."
+
+---
+
+## 🗺️ Spatial Interpolation Features
+
+### Inverse Distance Weighting (IDW)
+- Interpolates pollution levels for unsampled areas
+- Power parameter: 2 (distance-weighted averaging)
+- Adjustable grid resolution (20x20 to 80x80)
+- Coverage: City bounding box + 10% margin
+
+### Interactive Heatmap
+- **Base layer:** OpenStreetMap tiles
+- **Overlay:** Color-coded PM2.5 interpolation
+- **Markers:** Sensor locations with popup details
+- **Legend:** WHO risk categories
+- **Controls:** Zoom, pan, resolution slider
+
+### Visualization
+Green areas = Safe air quality  
+Yellow areas = Moderate pollution  
+Orange/Red areas = Unhealthy conditions  
+Purple/Maroon areas = Hazardous levels
 
 ---
 

@@ -263,16 +263,66 @@ def calculate_fresh_air_timer(aqi):
         aqi: Air Quality Index
         
     Returns:
-        Tuple of (time_minutes, gauge_value, gauge_color)
+        Tuple of (minutes, color)
     """
     if aqi < 50:
-        return ("Safe Indefinitely", 100, "#00ff00")
+        return (240, "#00FF9D")  # 4 hours, Mint Green
     elif aqi < 100:
-        return ("4-6 Hours Safe", 70, "#FFA500")
+        return (120, "#FF9900")  # 2 hours, Orange
     elif aqi < 150:
-        return ("2 Hours Safe", 45, "#FF8C00")
+        return (60, "#FF9900")   # 1 hour, Orange
     else:
-        return ("45 Mins Safe", 20, "#FF0000")
+        return (20, "#FF4B4B")   # 20 mins, Red
+
+
+def render_fresh_air_ring(minutes, color):
+    """
+    Renders custom SVG glowing ring component for Fresh Air Timer.
+    
+    Args:
+        minutes: Safe exposure time in minutes
+        color: Hex color code for ring
+        
+    Returns:
+        HTML string with SVG ring component
+    """
+    # Calculate progress (cap at 100 for visual consistency)
+    progress = min(minutes / 2.4, 100)  # 240 mins = 100%
+    
+    # Format display text
+    if minutes >= 240:
+        display_text = "240+"
+        subtext = "Safe Indefinitely"
+    elif minutes >= 60:
+        display_text = f"{minutes // 60}h {minutes % 60}m" if minutes % 60 else f"{minutes // 60}h"
+        subtext = "Safe Exposure"
+    else:
+        display_text = f"{minutes}"
+        subtext = "Mins Safe"
+    
+    return f"""
+    <div style="display: flex; justify-content: center; align-items: center; margin-top: 20px;">
+        <div style="position: relative; width: 220px; height: 220px;">
+            <svg viewBox="0 0 36 36" style="width: 100%; height: 100%; transform: rotate(-90deg);">
+                <!-- Background circle -->
+                <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
+                      fill="none" stroke="#333" stroke-width="2.5" />
+                <!-- Progress circle with glow -->
+                <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
+                      fill="none" stroke="{color}" stroke-width="2.5" 
+                      stroke-dasharray="{progress}, 100"
+                      style="filter: drop-shadow(0 0 8px {color}); transition: stroke-dasharray 1s ease;" />
+            </svg>
+            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center;">
+                <div style="font-size: 40px; font-weight: 900; color: {color}; text-shadow: 0 0 10px {color};">{display_text}</div>
+                <div style="font-size: 13px; color: #8b949e; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 5px;">{subtext}</div>
+            </div>
+        </div>
+    </div>
+    <div style="text-align: center; margin-top: 15px;">
+        <div style="font-size: 18px; font-weight: 600; color: #ffffff;">Fresh Air Timer</div>
+    </div>
+    """
 
 
 def generate_ai_insight(traffic_reduction, current_pm25):
@@ -344,11 +394,11 @@ def render_dashboard_page(data):
     avg_pm25 = latest_data['pm25'].mean()
     avg_aqi = calculate_aqi(avg_pm25)
     
-    # Hero Section: Status Card & Fresh Air Timer
-    col1, col2 = st.columns(2)
+    # Hero Section: Status Card & Fresh Air Ring
+    col1, col2 = st.columns([1.5, 1])
     
     with col1:
-        # Real-Time AQI Hero Card
+        # Real-Time AQI Hero Card (Cleaned up)
         advice = get_personalized_health_advice(persona, avg_aqi, avg_pm25)
         
         hero_html = f"""
@@ -365,62 +415,15 @@ def render_dashboard_page(data):
             <div style="color: #c9d1d9; font-size: 16px; line-height: 1.6; margin-top: 20px;">
                 {advice['message']}
             </div>
-            <div style="margin-top: 25px; padding-top: 20px; border-top: 1px solid rgba(139, 148, 158, 0.2);">
-                <span style="color: #8b949e; font-size: 14px;">
-                    Profile: {persona}
-                </span>
-            </div>
         </div>
         """
         st.markdown(hero_html, unsafe_allow_html=True)
     
     with col2:
-        # Fresh Air Timer Gauge
-        time_text, gauge_value, gauge_color = calculate_fresh_air_timer(avg_aqi)
-        
-        fig = go.Figure(go.Indicator(
-            mode="gauge+number",
-            value=gauge_value,
-            domain={'x': [0, 1], 'y': [0, 1]},
-            title={'text': "Fresh Air Timer", 'font': {'size': 24, 'color': '#ffffff'}},
-            number={'font': {'size': 48, 'color': gauge_color}},
-            gauge={
-                'axis': {'range': [None, 100], 'tickwidth': 1, 'tickcolor': "#8b949e"},
-                'bar': {'color': gauge_color},
-                'bgcolor': "rgba(0,0,0,0)",
-                'borderwidth': 2,
-                'bordercolor': "rgba(255,255,255,0.2)",
-                'steps': [
-                    {'range': [0, 33], 'color': 'rgba(255, 0, 0, 0.2)'},
-                    {'range': [33, 66], 'color': 'rgba(255, 165, 0, 0.2)'},
-                    {'range': [66, 100], 'color': 'rgba(0, 255, 0, 0.2)'}
-                ],
-                'threshold': {
-                    'line': {'color': "white", 'width': 4},
-                    'thickness': 0.75,
-                    'value': gauge_value
-                }
-            }
-        ))
-        
-        fig.update_layout(
-            paper_bgcolor='rgba(0,0,0,0)',
-            plot_bgcolor='rgba(0,0,0,0)',
-            font={'color': "#ffffff", 'family': "Arial"},
-            height=400,
-            margin=dict(l=20, r=20, t=80, b=60)
-        )
-        
-        # Add text annotation below gauge
-        fig.add_annotation(
-            text=time_text,
-            xref="paper", yref="paper",
-            x=0.5, y=-0.05,
-            showarrow=False,
-            font=dict(size=18, color=gauge_color, family="Arial Black")
-        )
-        
-        st.plotly_chart(fig, use_container_width=True)
+        # Custom Fresh Air Ring
+        minutes, ring_color = calculate_fresh_air_timer(avg_aqi)
+        ring_html = render_fresh_air_ring(minutes, ring_color)
+        st.markdown(ring_html, unsafe_allow_html=True)
     
     st.markdown("---")
     

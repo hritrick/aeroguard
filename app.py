@@ -265,24 +265,59 @@ def get_personalized_health_advice(persona, aqi, pm25):
     }
 
 
-def calculate_fresh_air_timer(aqi):
+def calculate_safe_duration(forecast_df, current_pm25, persona):
     """
-    Calculates safe exposure time based on AQI.
+    Calculates safe exposure duration based on forecast and persona.
     
     Args:
-        aqi: Air Quality Index
+        forecast_df: DataFrame with forecast data (must have 'pm25_predicted' column)
+        current_pm25: Current PM2.5 level
+        persona: User persona type
+        
+    Returns:
+        Safe duration in minutes
+    """
+    # Define thresholds based on persona
+    if persona in ["Athlete / Outdoor Worker", "Respiratory Sensitive", "Elderly / Child"]:
+        threshold = 35  # Stricter for sensitive groups
+    else:
+        threshold = 60  # Standard for general public
+    
+    # If current PM2.5 is already bad, immediate risk
+    if current_pm25 > threshold:
+        return 0
+    
+    # Count consecutive hours below threshold in forecast
+    safe_hours = 0
+    for _, row in forecast_df.iterrows():
+        if row['pm25_predicted'] <= threshold:
+            safe_hours += 1
+        else:
+            break  # Stop at first hour that exceeds threshold
+    
+    # Convert to minutes (each row is 1 hour in forecast)
+    safe_minutes = safe_hours * 60
+    
+    # Cap at 240 minutes (4 hours) for display purposes
+    return min(safe_minutes, 240)
+
+
+def calculate_fresh_air_timer(safe_minutes):
+    """
+    Determines color based on safe duration.
+    
+    Args:
+        safe_minutes: Safe exposure time in minutes
         
     Returns:
         Tuple of (minutes, color)
     """
-    if aqi < 50:
-        return (240, "#00FF9D")  # 4 hours, Mint Green
-    elif aqi < 100:
-        return (120, "#FF9900")  # 2 hours, Orange
-    elif aqi < 150:
-        return (60, "#FF9900")   # 1 hour, Orange
+    if safe_minutes > 120:
+        return (safe_minutes, "#00FF9D")  # Green - Safe
+    elif safe_minutes > 60:
+        return (safe_minutes, "#FF9900")  # Orange - Warning
     else:
-        return (20, "#FF4B4B")   # 20 mins, Red
+        return (safe_minutes, "#FF4B4B")  # Red - Danger
 
 
 def render_fresh_air_ring(minutes, color):
@@ -422,6 +457,8 @@ def load_data(file_path='data/air_quality_data.csv'):
 
 def render_dashboard_page(data):
     """Dashboard page with Hero Card and Fresh Air Timer"""
+    from forecasting_engine import AirQualityForecaster
+    
     st.title("Dashboard")
     st.markdown("### Real-Time Air Quality Status")
     
@@ -432,6 +469,35 @@ def render_dashboard_page(data):
     latest_data = data.groupby('sensor_id').last().reset_index()
     avg_pm25 = latest_data['pm25'].mean()
     avg_aqi = calculate_aqi(avg_pm25)
+    
+    # Generate forecast for dynamic timer calculation
+    forecaster = AirQualityForecaster()
+    forecast_available = False
+    safe_minutes = 0
+    
+    if forecaster.load_model():
+        try:
+            forecast = forecaster.predict(hours_ahead=12)
+            safe_minutes = calculate_safe_duration(forecast, avg_pm25, persona)
+            forecast_available = True
+        except Exception as e:
+            # Fallback to static calculation if forecast fails
+            st.warning("⚠️ Forecast unavailable. Using static estimate.", icon="⚠️")
+            # Simple fallback based on current AQI
+            if avg_aqi < 50:
+                safe_minutes = 240
+            elif avg_aqi < 100:
+                safe_minutes = 120
+            else:
+                safe_minutes = 60
+    else:
+        # Model not trained - use static fallback
+        if avg_aqi < 50:
+            safe_minutes = 240
+        elif avg_aqi < 100:
+            safe_minutes = 120
+        else:
+            safe_minutes = 60
     
     # Hero Section: Status Card & Fresh Air Ring
     col1, col2 = st.columns([1, 1])
@@ -459,8 +525,8 @@ def render_dashboard_page(data):
         st.markdown(hero_html, unsafe_allow_html=True)
     
     with col2:
-        # Custom Fresh Air Ring
-        minutes, ring_color = calculate_fresh_air_timer(avg_aqi)
+        # Dynamic Fresh Air Ring
+        minutes, ring_color = calculate_fresh_air_timer(safe_minutes)
         ring_html = render_fresh_air_ring(minutes, ring_color)
         st.markdown(ring_html, unsafe_allow_html=True)
     

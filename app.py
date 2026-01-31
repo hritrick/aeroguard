@@ -3,28 +3,19 @@ AeroGuard Enterprise - Air Quality Forecasting System
 
 Production-grade air quality monitoring and prediction platform with spatial
 interpolation, time-series forecasting, and risk assessment capabilities.
-
-Features:
-    - Real-time sensor data visualization
-    - Prophet-based 12-hour PM2.5 forecasting
-    - IDW spatial interpolation with interactive heatmaps
-    - WHO-compliant risk classification
-
-Dependencies:
-    - streamlit: Web application framework
-    - prophet: Time-series forecasting
-    - folium: Interactive mapping
-    - scipy: Spatial interpolation
 """
 
 import streamlit as st
 import pandas as pd
 import os
+from streamlit_option_menu import option_menu
+import plotly.graph_objects as go
+from datetime import datetime
 
 # Import modules
 from streamlit_folium import folium_static
 from spatial_engine import HeatmapGenerator
-from utils.aqi_utils import get_risk_category, get_risk_emoji
+from utils.aqi_utils import get_risk_category, get_risk_emoji, get_risk_color, calculate_aqi
 
 # Page configuration
 st.set_page_config(
@@ -34,62 +25,77 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom CSS for modern dark mode
+# Custom CSS - Dark Mode SaaS Styling
 st.markdown("""
 <style>
-    /* Import modern font */
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+    /* Hide Streamlit branding */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    header {visibility: hidden;}
     
-    /* Global styling */
-    * {
-        font-family: 'Inter', sans-serif;
+    /* Dark mode background */
+    .stApp {
+        background-color: #0e1117;
     }
     
-    /* Main container */
-    .main {
-        background: linear-gradient(135deg, #0a0e27 0%, #1a1a2e 100%);
-        color: #e0e0e0;
-    }
-    
-    /* Headers */
-    h1, h2, h3 {
-        color: #ffffff;
-        font-weight: 700;
-    }
-    
-    h1 {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        background-clip: text;
-    }
-    
-    /* Cards/containers */
-    .stDataFrame {
-        background: rgba(255, 255, 255, 0.05);
+    /* Custom metric cards */
+    .metric-card {
+        background: linear-gradient(135deg, #1a1f2e 0%, #16213e 100%);
         border-radius: 12px;
-        padding: 1rem;
-        backdrop-filter: blur(10px);
+        padding: 24px;
         border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        margin: 10px 0;
     }
     
-    /* Sidebar */
+    .status-indicator {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        margin-right: 10px;
+        animation: pulse 2s infinite;
+    }
+    
+    .status-safe {
+        background-color: #00ff00;
+        box-shadow: 0 0 10px #00ff00;
+    }
+    
+    .status-warning {
+        background-color: #ff0000;
+        box-shadow: 0 0 10px #ff0000;
+    }
+    
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+    }
+    
+    /* Sidebar styling */
     [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #16213e 0%, #0f3460 100%);
+        background: linear-gradient(180deg, #0f1419 0%, #1a1f2e 100%);
     }
     
-    /* Metrics */
-    [data-testid="stMetricValue"] {
-        font-size: 2rem;
-        font-weight: 700;
-        color: #667eea;
-    }
-    
-    /* Info boxes */
-    .stAlert {
-        background: rgba(102, 126, 234, 0.1);
-        border-left: 4px solid #667eea;
+    /* Professional card styling */
+    .stat-card {
+        background: rgba(30, 58, 138, 0.3);
+        border: 1px solid rgba(100, 126, 234, 0.3);
         border-radius: 8px;
+        padding: 16px;
+        margin: 8px 0;
+    }
+    
+    .stat-value {
+        font-size: 28px;
+        font-weight: 700;
+        color: #00d4ff;
+        margin: 8px 0;
+    }
+    
+    .stat-label {
+        font-size: 14px;
+        color: #8b949e;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -120,406 +126,375 @@ def load_data(file_path='data/air_quality_data.csv'):
         return None
 
 
-def main():
+def render_fresh_air_timer(current_pm25, threshold=50):
     """
-    Main application entry point.
+    Renders custom Fresh Air Timer card with status indicator.
     
-    Renders the Streamlit dashboard with data overview, forecasting,
-    and spatial coverage visualization tabs.
+    Args:
+        current_pm25: Current PM2.5 value
+        threshold: Safe threshold (default 50 µg/m³)
+    """
+    is_safe = current_pm25 < threshold
+    status_class = "status-safe" if is_safe else "status-warning"
+    status_text = "Air Quality: Safe" if is_safe else "Air Quality: Warning"
+    
+    # Calculate safe hours (simplified)
+    if is_safe:
+        hours_safe = 24
+    else:
+        hours_safe = max(0, int(24 - ((current_pm25 - threshold) / 10)))
+    
+    card_html = f"""
+    <div class="metric-card">
+        <h3 style="margin: 0 0 10px 0; color: #ffffff; font-size: 18px; font-weight: 600;">
+            <span class="status-indicator {status_class}"></span>
+            {status_text}
+        </h3>
+        <div style="font-size: 36px; font-weight: bold; color: #00d4ff; margin: 12px 0;">
+            {hours_safe}h
+        </div>
+        <div style="color: #8b949e; font-size: 14px; margin-top: 8px;">
+            Fresh Air Timer
+        </div>
+        <div style="color: #6e7681; font-size: 12px; margin-top: 8px;">
+            Current PM2.5: {current_pm25:.1f} µg/m³
+        </div>
+    </div>
     """
     
-    # Header
-    st.title("AeroGuard Enterprise")
-    st.markdown("### Air Quality Forecasting & Risk Assessment")
+    st.markdown(card_html, unsafe_allow_html=True)
+
+
+def render_dashboard_page(data):
+    """Dashboard page with key metrics"""
+    st.title("Dashboard")
+    st.markdown("### System Overview")
+    
+    # Get latest readings
+    latest_data = data.groupby('sensor_id').last().reset_index()
+    avg_pm25 = latest_data['pm25'].mean()
+    
+    # Fresh Air Timer
+    col1, col2 = st.columns([1, 2])
+    
+    with col1:
+        render_fresh_air_timer(avg_pm25)
+    
+    with col2:
+        # Key metrics
+        subcol1, subcol2, subcol3 = st.columns(3)
+        
+        with subcol1:
+            st.metric(
+                label="Total Records",
+                value=f"{len(data):,}"
+            )
+        
+        with subcol2:
+            st.metric(
+                label="Active Sensors",
+                value=data['sensor_id'].nunique()
+            )
+        
+        with subcol3:
+            st.metric(
+                label="Average PM2.5",
+                value=f"{avg_pm25:.1f} µg/m³"
+            )
+    
     st.markdown("---")
     
-    # Sidebar
-    with st.sidebar:
-        st.header("Configuration")
-        st.markdown("**System Status**")
-        st.markdown("---")
-        st.info("Enterprise air quality forecasting with spatial interpolation and predictive analytics.")
+    # Current sensor readings
+    st.subheader("Current Sensor Readings")
+    
+    sensor_cols = st.columns(4)
+    for idx, (_, sensor) in enumerate(latest_data.head(4).iterrows()):
+        with sensor_cols[idx]:
+            risk = get_risk_category(sensor['pm25'])
+            color = get_risk_color(risk)
+            
+            st.markdown(f"""
+            <div class="stat-card">
+                <div class="stat-label">{sensor['location_type']}</div>
+                <div class="stat-value">{sensor['pm25']:.1f}</div>
+                <div class="stat-label">PM2.5 µg/m³</div>
+                <div style="color: {color}; font-size: 12px; margin-top: 8px;">{risk}</div>
+            </div>
+            """, unsafe_allow_html=True)
+    
+    st.markdown("---")
+    
+    # Data preview
+    st.subheader("Raw Data Preview")
+    st.dataframe(
+        data.head(100),
+        use_container_width=True,
+        height=400
+    )
+
+
+def render_analytics_page(data):
+    """Analytics page with forecast"""
+    from forecasting_engine import AirQualityForecaster, get_historical_context
+    
+    st.title("Analytics")
+    st.markdown("### 12-Hour Air Quality Forecast")
+    
+    col1, col2 = st.columns([1, 4])
+    
+    with col1:
+        if st.button("Train Model", use_container_width=True):
+            with st.spinner("Training Prophet model..."):
+                forecaster = AirQualityForecaster()
+                metrics = forecaster.train(data)
+                st.toast("Model trained successfully", icon="✓")
+    
+    forecaster = AirQualityForecaster()
+    if not forecaster.load_model():
+        st.warning("No trained model found. Please train the model first.")
+        return
+    
+    forecast = forecaster.predict(hours_ahead=12)
+    
+    st.markdown("---")
+    
+    st.subheader("PM2.5 Concentration Forecast")
+    
+    fig = go.Figure()
+    
+    historical = get_historical_context(data, hours=24)
+    
+    fig.add_trace(go.Scatter(
+        x=historical['timestamp'],
+        y=historical['pm25_predicted'],
+        mode='lines',
+        name='Historical',
+        line=dict(color='#8b949e', width=2),
+        showlegend=True
+    ))
+    
+    fig.add_trace(go.Scatter(
+        x=forecast['ds'],
+        y=forecast['pm25_predicted'],
+        mode='lines+markers',
+        name='Forecast',
+        line=dict(color='#00d4ff', width=3),
+        marker=dict(size=8, symbol='circle'),
+        showlegend=True
+    ))
+    
+    fig.add_trace(go.Scatter(
+        x=forecast['ds'].tolist() + forecast['ds'].tolist()[::-1],
+        y=forecast['pm25_upper'].tolist() + forecast['pm25_lower'].tolist()[::-1],
+        fill='toself',
+        fillcolor='rgba(0, 212, 255, 0.2)',
+        line=dict(color='rgba(255,255,255,0)'),
+        name='95% Confidence',
+        showlegend=True
+    ))
+    
+    fig.add_hrect(y0=0, y1=50, fillcolor="rgba(0,228,0,0.1)", line_width=0, annotation_text="Good", annotation_position="right")
+    fig.add_hrect(y0=50, y1=100, fillcolor="rgba(255,255,0,0.1)", line_width=0, annotation_text="Moderate", annotation_position="right")
+    fig.add_hrect(y0=100, y1=150, fillcolor="rgba(255,126,0,0.1)", line_width=0, annotation_text="Unhealthy (S)", annotation_position="right")
+    
+    fig.update_layout(
+        template='plotly_dark',
+        plot_bgcolor='rgba(0,0,0,0)',
+        paper_bgcolor='rgba(0,0,0,0)',
+        xaxis_title="Time",
+        yaxis_title="PM2.5 (µg/m³)",
+        height=500,
+        margin=dict(l=20, r=20, t=20, b=20),
+        hovermode='x unified',
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+    )
+    
+    st.plotly_chart(fig, use_container_width=True)
+    
+    st.markdown("---")
+    st.subheader("Forecast Summary")
+    
+    sum_col1, sum_col2, sum_col3, sum_col4 = st.columns(4)
+    
+    with sum_col1:
+        st.metric(
+            "Peak PM2.5",
+            f"{forecast['pm25_predicted'].max():.1f} µg/m³"
+        )
+    
+    with sum_col2:
+        st.metric(
+            "Minimum PM2.5",
+            f"{forecast['pm25_predicted'].min():.1f} µg/m³"
+        )
+    
+    with sum_col3:
+        st.metric(
+            "Average AQI",
+            f"{forecast['aqi'].mean():.0f}"
+        )
+    
+    with sum_col4:
+        unhealthy_hours = len(forecast[forecast['pm25_predicted'] > 100])
+        st.metric(
+            "Unhealthy Hours",
+            f"{unhealthy_hours}/12"
+        )
+
+
+def render_geospatial_page(data):
+    """Geospatial page with heatmap"""
+    st.title("Geospatial")
+    st.markdown("### Spatial Pollution Coverage")
+    
+    col1, col2, col3 = st.columns([2, 2, 1])
+    
+    with col1:
+        resolution = st.slider(
+            "Grid Resolution",
+            min_value=20,
+            max_value=80,
+            value=50,
+            step=10,
+            help="Higher resolution = smoother map but slower generation"
+        )
+    
+    with col2:
+        show_sensors = st.checkbox("Show Sensor Markers", value=True)
+    
+    with col3:
+        if st.button("Refresh", use_container_width=True):
+            st.rerun()
+    
+    st.markdown("---")
+    
+    latest_data = data.groupby('sensor_id').last().reset_index()
+    
+    with st.spinner(f"Generating heatmap with {resolution}x{resolution} grid..."):
         
-        # Model status
-        import os
+        center_lat = latest_data['latitude'].mean()
+        center_lon = latest_data['longitude'].mean()
+        
+        heatmap_gen = HeatmapGenerator(center_lat, center_lon, zoom_start=11)
+        folium_map = heatmap_gen.generate_heatmap(
+            latest_data,
+            resolution=resolution,
+            show_sensors=show_sensors,
+            show_legend=True
+        )
+        
+        st.subheader("Interpolated Air Quality Heatmap")
+        folium_static(folium_map, width=1200, height=600)
+    
+    st.markdown("---")
+    st.subheader("Spatial Coverage Statistics")
+    
+    stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
+    
+    with stat_col1:
+        st.metric("Grid Points", f"{resolution * resolution:,}")
+    
+    with stat_col2:
+        st.metric("Coverage Area", f"{(latest_data['latitude'].max() - latest_data['latitude'].min()) * 111:.1f} km")
+    
+    with stat_col3:
+        st.metric("Interpolation Method", "IDW")
+    
+    with stat_col4:
+        st.metric("Active Sensors", len(latest_data))
+
+
+def render_settings_page():
+    """Settings page"""
+    st.title("Settings")
+    st.markdown("### System Configuration")
+    
+    st.info("Enterprise air quality forecasting platform with real-time monitoring and predictive analytics.")
+    
+    st.markdown("---")
+    
+    st.subheader("Model Information")
+    
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.markdown("**Forecasting Algorithm:**")
+        st.text("Facebook Prophet")
+        
+        st.markdown("**Interpolation Method:**")
+        st.text("Inverse Distance Weighting (IDW)")
+    
+    with col2:
+        st.markdown("**WHO Compliance:**")
+        st.text("Air Quality Guidelines 2021")
+        
+        st.markdown("**Forecast Horizon:**")
+        st.text("12 hours")
+    
+    st.markdown("---")
+    
+    st.subheader("About")
+    st.markdown("""
+    **AeroGuard Enterprise** is a production-grade air quality monitoring and prediction system.
+    
+    - Real-time sensor data ingestion
+    - Multi-variate time-series forecasting
+    - Spatial interpolation for complete citywide coverage
+    - WHO-compliant risk classification
+    """)
+
+
+def main():
+    """
+    Main application entry point with sidebar navigation.
+    """
+    
+    with st.sidebar:
+        st.title("AeroGuard")
+        st.markdown("<p style='color: #8b949e; font-size: 14px;'>Enterprise Platform</p>", unsafe_allow_html=True)
+        
+        selected = option_menu(
+            menu_title=None,
+            options=["Dashboard", "Analytics", "Geospatial", "Settings"],
+            icons=["speedometer2", "graph-up-arrow", "map", "gear"],
+            menu_icon="cast",
+            default_index=0,
+            styles={
+                "container": {"padding": "0!important", "background-color": "transparent"},
+                "icon": {"color": "#00d4ff", "font-size": "18px"},
+                "nav-link": {
+                    "font-size": "16px",
+                    "text-align": "left",
+                    "margin": "0px",
+                    "padding": "12px 16px",
+                    "--hover-color": "#1a1f2e",
+                },
+                "nav-link-selected": {"background-color": "#1e3a8a"},
+            }
+        )
+        
+        st.markdown("---")
+        
         model_exists = os.path.exists('models/prophet_pm25.pkl')
         if model_exists:
             st.success("Model: Trained")
         else:
             st.warning("Model: Not Trained")
     
-    # Load data
     data = load_data()
     
     if data is None:
         st.warning("No data available. Please generate synthetic data first.")
         return
     
-    # Create tabs
-    tab1, tab2, tab3 = st.tabs(["Data Overview", "Forecast", "Spatial Coverage"])
-    
-    # ==================== TAB 1: DATA OVERVIEW ====================
-    with tab1:
-        # Data loaded confirmation
-        st.toast("Data loaded successfully", icon="✓")
-        
-        # Display metrics
-        col1, col2, col3, col4 = st.columns(4)
-        
-        with col1:
-            st.metric(
-                label="Total Records",
-                value=f"{len(data):,}"
-            )
-        
-        with col2:
-            st.metric(
-                label="Active Sensors",
-                value=data['sensor_id'].nunique()
-            )
-        
-        with col3:
-            st.metric(
-                label="Time Range (Days)",
-                value=f"{(data['timestamp'].max() - data['timestamp'].min()).days}"
-            )
-        
-        with col4:
-            st.metric(
-                label="Parameters",
-                value=len(['pm25', 'pm10', 'temperature', 'humidity', 'wind_speed', 'traffic_density'])
-            )
-        
-        st.markdown("---")
-        
-        # Data overview
-        st.subheader("Raw Data Preview")
-        st.dataframe(
-            data.head(100),
-            use_container_width=True,
-            height=400
-        )
-        
-        # Data statistics
-        st.markdown("---")
-        st.subheader("Data Statistics")
-        
-        col1, col2 = st.columns(2)
-        
-        with col1:
-            st.markdown("**Pollutant Ranges**")
-            stats_df = data[['pm25', 'pm10']].describe().round(2)
-            st.dataframe(stats_df, use_container_width=True)
-        
-        with col2:
-            st.markdown("**Meteorological Ranges**")
-            meteo_df = data[['temperature', 'humidity', 'wind_speed', 'traffic_density']].describe().round(2)
-            st.dataframe(meteo_df, use_container_width=True)
-        
-        # Sensor locations
-        st.markdown("---")
-        st.subheader("Sensor Locations")
-        sensor_info = data.groupby(['sensor_id', 'location_name', 'location_type', 'latitude', 'longitude']).size().reset_index(name='records')
-        st.dataframe(sensor_info, use_container_width=True)
-    
-    # ==================== TAB 2: FORECAST ====================
-    with tab2:
-        import plotly.graph_objects as go
-        from plotly.subplots import make_subplots
-        from forecasting_engine import AirQualityForecaster, get_historical_context
-        from utils.aqi_utils import get_risk_emoji
-        
-        st.subheader("12-Hour Air Quality Forecast")
-        
-        # Train/Load Model Button
-        col1, col2 = st.columns([1, 4])
-        with col1:
-            if st.button("Train Model", use_container_width=True):
-                with st.spinner("Training Prophet model..."):
-                    forecaster = AirQualityForecaster()
-                    metrics = forecaster.train(data)
-                    st.success(f"✅ Model trained on {metrics['training_samples']:,} samples")
-                    st.rerun()
-        
-        # Check if model exists
-        forecaster = AirQualityForecaster()
-        if not forecaster.load_model():
-            st.warning("⚠️ Please train the model first by clicking the 'Train Model' button above.")
-            return
-        
-        # Generate forecast
-        with st.spinner("Generating 12-hour forecast..."):
-            forecast = forecaster.predict(hours_ahead=12)
-            historical = get_historical_context(data, hours=24)
-        
-        st.markdown("---")
-        
-        # Forecast Chart
-        st.subheader("PM2.5 Concentration Forecast")
-        
-        fig = go.Figure()
-        
-        # Historical data
-        fig.add_trace(go.Scatter(
-            x=historical['timestamp'],
-            y=historical['pm25_predicted'],
-            name='Historical',
-            line=dict(color='#667eea', width=2),
-            mode='lines'
-        ))
-        
-        # Forecast
-        fig.add_trace(go.Scatter(
-            x=forecast['ds'],
-            y=forecast['pm25_predicted'],
-            name='Forecast',
-            line=dict(color='#f6ad55', width=3),
-            mode='lines+markers'
-        ))
-        
-        # Confidence interval
-        fig.add_trace(go.Scatter(
-            x=forecast['ds'],
-            y=forecast['pm25_upper'],
-            fill=None,
-            mode='lines',
-            line=dict(color='rgba(246, 173, 85, 0.2)'),
-            showlegend=False,
-            hoverinfo='skip'
-        ))
-        
-        fig.add_trace(go.Scatter(
-            x=forecast['ds'],
-            y=forecast['pm25_lower'],
-            fill='tonexty',
-            mode='lines',
-            line=dict(color='rgba(246, 173, 85, 0.2)'),
-            name='95% Confidence',
-            fillcolor='rgba(246, 173, 85, 0.2)'
-        ))
-        
-        # Add risk zone backgrounds
-        risk_zones = [
-            (0, 50, 'rgba(0, 228, 0, 0.1)', 'Good'),
-            (50, 100, 'rgba(255, 255, 0, 0.1)', 'Moderate'),
-            (100, 150, 'rgba(255, 126, 0, 0.1)', 'Unhealthy (Sensitive)'),
-            (150, 200, 'rgba(255, 0, 0, 0.1)', 'Unhealthy'),
-            (200, 300, 'rgba(143, 63, 151, 0.1)', 'Very Unhealthy'),
-        ]
-        
-        for y0, y1, color, label in risk_zones:
-            fig.add_hrect(
-                y0=y0, y1=y1,
-                fillcolor=color,
-                layer="below",
-                line_width=0,
-                annotation_text=label,
-                annotation_position="right",
-                annotation=dict(font_size=10, font_color="gray")
-            )
-        
-        fig.update_layout(
-            xaxis_title="Time",
-            yaxis_title="PM2.5 (µg/m³)",
-            hovermode='x unified',
-            template='plotly_dark',
-            height=500,
-            showlegend=True,
-            legend=dict(
-                yanchor="top",
-                y=0.99,
-                xanchor="left",
-                x=0.01
-            )
-        )
-        
-        st.plotly_chart(fig, use_container_width=True)
-        
-        # Forecast Details with Explanations
-        st.markdown("---")
-        st.subheader("Detailed Forecast & Explanations")
-        
-        # Display forecast cards
-        for idx, row in forecast.iterrows():
-            emoji = get_risk_emoji(row['risk_category'])
-            
-            with st.expander(
-                f"{row['ds'].strftime('%I:%M %p')} - {emoji} {row['risk_category']} (PM2.5: {row['pm25_predicted']:.1f} µg/m³, AQI: {row['aqi']:.0f})",
-                expanded=(idx < 3)  # Expand first 3 hours
-            ):
-                col1, col2 = st.columns([2, 1])
-                
-                with col1:
-                    # Explanation
-                    explanation = forecaster.generate_explanation(row)
-                    st.markdown(f"**Explanation:**")
-                    st.info(explanation)
-                
-                with col2:
-                    # Metrics
-                    st.metric("PM2.5", f"{row['pm25_predicted']:.1f} µg/m³")
-                    st.metric("AQI", f"{row['aqi']:.0f}")
-                    st.metric("Risk", row['risk_category'])
-                
-                # Contributing Factors
-                st.markdown("**Contributing Factors:**")
-                factor_cols = st.columns(4)
-                with factor_cols[0]:
-                    st.metric("Traffic", f"{row['traffic_density']:.0f}/100")
-                with factor_cols[1]:
-                    st.metric("Wind", f"{row['wind_speed']:.1f} km/h")
-                with factor_cols[2]:
-                    st.metric("Temp", f"{row['temperature']:.1f}°C")
-                with factor_cols[3]:
-                    st.metric("Humidity", f"{row['humidity']:.1f}%")
-        
-        # Summary Statistics
-        st.markdown("---")
-        st.subheader("Forecast Summary")
-        
-        sum_col1, sum_col2, sum_col3, sum_col4 = st.columns(4)
-        
-        with sum_col1:
-            st.metric(
-                "Avg PM2.5",
-                f"{forecast['pm25_predicted'].mean():.1f} µg/m³"
-            )
-        
-        with sum_col2:
-            st.metric(
-                "Peak PM2.5",
-                f"{forecast['pm25_predicted'].max():.1f} µg/m³",
-                f"at {forecast.loc[forecast['pm25_predicted'].idxmax(), 'ds'].strftime('%I:%M %p')}"
-            )
-        
-        with sum_col3:
-            # Most common risk category
-            most_common = forecast['risk_category'].mode()[0]
-            st.metric(
-                "Dominant Risk",
-                most_common
-            )
-        
-        with sum_col4:
-            # Hours in unhealthy range
-            unhealthy_hours = len(forecast[forecast['pm25_predicted'] > 100])
-            st.metric(
-                "Unhealthy Hours",
-                f"{unhealthy_hours}/12"
-            )
-    
-    # ==================== TAB 3: MAP VIEW ====================
-    with tab3:
-        st.subheader("Spatial Pollution Map")
-        st.markdown("Interactive heatmap showing interpolated PM2.5 levels across the city using Inverse Distance Weighting (IDW)")
-        
-        # Controls
-        col1, col2, col3 = st.columns([2, 2, 1])
-        
-        with col1:
-            resolution = st.slider(
-                "Grid Resolution",
-                min_value=20,
-                max_value=80,
-                value=50,
-                step=10,
-                help="Higher resolution = smoother map but slower generation"
-            )
-        
-        with col2:
-            show_sensors = st.checkbox("Show Sensor Markers", value=True)
-        
-        with col3:
-            if st.button("Refresh", use_container_width=True):
-                st.rerun()
-        
-        st.markdown("---")
-        
-        # Get latest sensor data
-        latest_data = data.groupby('sensor_id').last().reset_index()
-        
-        # Display current sensor readings
-        st.subheader("Current Sensor Readings")
-        
-        sensor_cols = st.columns(4)
-        for idx, (_, sensor) in enumerate(latest_data.head(4).iterrows()):
-            with sensor_cols[idx]:
-                risk = get_risk_category(sensor['pm25'])
-                emoji = get_risk_emoji(sensor['risk_category']) if 'risk_category' in sensor else "📍"
-                st.metric(
-                    f"{sensor['location_type']}",
-                    f"{sensor['pm25']:.1f} µg/m³",
-                    f"{risk}"
-                )
-        
-        st.markdown("---")
-        
-        # Generate heatmap
-        with st.spinner(f"Generating heatmap with {resolution}x{resolution} grid..."):
-            
-            # Get map center
-            center_lat = latest_data['latitude'].mean()
-            center_lon = latest_data['longitude'].mean()
-            
-            # Create heatmap
-            heatmap_gen = HeatmapGenerator(center_lat, center_lon, zoom_start=11)
-            folium_map = heatmap_gen.generate_heatmap(
-                latest_data,
-                resolution=resolution,
-                show_sensors=show_sensors,
-                show_legend=True
-            )
-            
-            # Display map
-            st.subheader("Interpolated Air Quality Heatmap")
-            folium_static(folium_map, width=1200, height=600)
-        
-        # Map info
-        st.markdown("---")
-        st.subheader("Map Information")
-        
-        info_col1, info_col2 = st.columns(2)
-        
-        with info_col1:
-            st.markdown("""
-            **Interpolation Method:**
-            - Inverse Distance Weighting (IDW)
-            - Power parameter: 2
-            - Grid resolution: {}x{}
-            - Coverage: City bounding box + 10% margin
-            """.format(resolution, resolution))
-        
-        with info_col2:
-            st.markdown("""
-            **Map Features:**
-            - Green areas: Good air quality (0-50 µg/m³)
-            - Yellow areas: Moderate (51-100 µg/m³)
-            - Orange areas: Unhealthy for Sensitive (101-150 µg/m³)
-            - Red areas: Unhealthy (151-200 µg/m³)
-            - Purple areas: Very Unhealthy (201-300 µg/m³)
-            - Maroon areas: Hazardous (300+ µg/m³)
-            """)
-        
-        # Statistics
-        st.markdown("---")
-        st.subheader("Spatial Coverage Statistics")
-        
-        stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
-        
-        with stat_col1:
-            st.metric("Sensors", len(latest_data))
-        
-        with stat_col2:
-            st.metric("Avg PM2.5", f"{latest_data['pm25'].mean():.1f} µg/m³")
-        
-        with stat_col3:
-            st.metric("Peak PM2.5", f"{latest_data['pm25'].max():.1f} µg/m³")
-        
-        with stat_col4:
-            # Most common risk
-            latest_data['risk'] = latest_data['pm25'].apply(get_risk_category)
-            most_common_risk = latest_data['risk'].mode()[0]
-            st.metric("Dominant Risk", most_common_risk)
+    if selected == "Dashboard":
+        render_dashboard_page(data)
+    elif selected == "Analytics":
+        render_analytics_page(data)
+    elif selected == "Geospatial":
+        render_geospatial_page(data)
+    elif selected == "Settings":
+        render_settings_page()
 
 
 if __name__ == "__main__":

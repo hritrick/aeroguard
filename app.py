@@ -1,5 +1,5 @@
 """
-AeroGuard Enterprise - Air Quality Forecasting System
+AeroGuard - Air Quality Forecasting System
 
 Production-grade air quality monitoring and prediction platform with spatial
 interpolation, time-series forecasting, and risk assessment capabilities.
@@ -19,8 +19,8 @@ from utils.aqi_utils import get_risk_category, get_risk_emoji, get_risk_color, c
 
 # Page configuration
 st.set_page_config(
-    page_title="AeroGuard Enterprise",
-    page_icon="AG",
+    page_title="AeroGuard",
+    page_icon="assets/favicon.png",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -251,7 +251,7 @@ def render_analytics_page(data):
             with st.spinner("Training Prophet model..."):
                 forecaster = AirQualityForecaster()
                 metrics = forecaster.train(data)
-                st.toast("Model trained successfully", icon="✓")
+                st.toast("Model trained successfully", icon="✅")
     
     forecaster = AirQualityForecaster()
     if not forecaster.load_model():
@@ -439,7 +439,7 @@ def render_settings_page():
     
     st.subheader("About")
     st.markdown("""
-    **AeroGuard Enterprise** is a production-grade air quality monitoring and prediction system.
+    **AeroGuard** is a production-grade air quality monitoring and prediction system.
     
     - Real-time sensor data ingestion
     - Multi-variate time-series forecasting
@@ -454,8 +454,10 @@ def main():
     """
     
     with st.sidebar:
-        st.title("AeroGuard")
-        st.markdown("<p style='color: #8b949e; font-size: 14px;'>Enterprise Platform</p>", unsafe_allow_html=True)
+        if os.path.exists("assets/logo3.png"):
+            st.image("assets/logo3.png", width=200)
+        else:
+            st.title("AeroGuard")
         
         selected = option_menu(
             menu_title=None,

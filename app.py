@@ -112,14 +112,30 @@ def main():
     # Sidebar
     with st.sidebar:
         st.header("⚙️ Configuration")
-        st.markdown("**Stage 1**: Data Verification")
+        st.markdown("**Current Stage**: Forecasting Engine")
         st.markdown("---")
-        st.info("👨‍💻 **Hack-AI-thon Project**\n\nBuilding end-to-end air quality forecasting with spatial interpolation and health risk assessment.")
+        st.info("👨‍💻 **Hack-AI-thon Project**\n\nEnd-to-end air quality forecasting with spatial interpolation and health risk assessment.")
+        
+        # Model status
+        import os
+        model_exists = os.path.exists('models/prophet_pm25.pkl')
+        if model_exists:
+            st.success("✅ Model trained")
+        else:
+            st.warning("⚠️ Model not trained")
     
     # Load data
     data = load_data()
     
-    if data is not None:
+    if data is None:
+        st.warning("⚠️ No data available. Please generate synthetic data first.")
+        return
+    
+    # Create tabs
+    tab1, tab2 = st.tabs(["📊 Data Overview", "🔮 12-Hour Forecast"])
+    
+    # ==================== TAB 1: DATA OVERVIEW ====================
+    with tab1:
         # Success message
         st.success("✅ Data loaded successfully!")
         
@@ -181,10 +197,194 @@ def main():
         st.subheader("📍 Sensor Locations")
         sensor_info = data.groupby(['sensor_id', 'location_name', 'location_type', 'latitude', 'longitude']).size().reset_index(name='records')
         st.dataframe(sensor_info, use_container_width=True)
+    
+    # ==================== TAB 2: FORECAST ====================
+    with tab2:
+        import plotly.graph_objects as go
+        from plotly.subplots import make_subplots
+        from forecasting_engine import AirQualityForecaster, get_historical_context
+        from utils.aqi_utils import get_risk_emoji
         
-    else:
-        st.warning("⚠️ No data available. Please generate synthetic data first.")
+        st.subheader("🔮 12-Hour Air Quality Forecast")
+        
+        # Train/Load Model Button
+        col1, col2 = st.columns([1, 4])
+        with col1:
+            if st.button("🤖 Train Model", use_container_width=True):
+                with st.spinner("Training Prophet model..."):
+                    forecaster = AirQualityForecaster()
+                    metrics = forecaster.train(data)
+                    st.success(f"✅ Model trained on {metrics['training_samples']:,} samples")
+                    st.rerun()
+        
+        # Check if model exists
+        forecaster = AirQualityForecaster()
+        if not forecaster.load_model():
+            st.warning("⚠️ Please train the model first by clicking the 'Train Model' button above.")
+            return
+        
+        # Generate forecast
+        with st.spinner("Generating 12-hour forecast..."):
+            forecast = forecaster.predict(hours_ahead=12)
+            historical = get_historical_context(data, hours=24)
+        
+        st.markdown("---")
+        
+        # Forecast Chart
+        st.subheader("📈 PM2.5 Concentration Forecast")
+        
+        fig = go.Figure()
+        
+        # Historical data
+        fig.add_trace(go.Scatter(
+            x=historical['timestamp'],
+            y=historical['pm25_predicted'],
+            name='Historical',
+            line=dict(color='#667eea', width=2),
+            mode='lines'
+        ))
+        
+        # Forecast
+        fig.add_trace(go.Scatter(
+            x=forecast['ds'],
+            y=forecast['pm25_predicted'],
+            name='Forecast',
+            line=dict(color='#f6ad55', width=3),
+            mode='lines+markers'
+        ))
+        
+        # Confidence interval
+        fig.add_trace(go.Scatter(
+            x=forecast['ds'],
+            y=forecast['pm25_upper'],
+            fill=None,
+            mode='lines',
+            line=dict(color='rgba(246, 173, 85, 0.2)'),
+            showlegend=False,
+            hoverinfo='skip'
+        ))
+        
+        fig.add_trace(go.Scatter(
+            x=forecast['ds'],
+            y=forecast['pm25_lower'],
+            fill='tonexty',
+            mode='lines',
+            line=dict(color='rgba(246, 173, 85, 0.2)'),
+            name='95% Confidence',
+            fillcolor='rgba(246, 173, 85, 0.2)'
+        ))
+        
+        # Add risk zone backgrounds
+        risk_zones = [
+            (0, 50, 'rgba(0, 228, 0, 0.1)', 'Good'),
+            (50, 100, 'rgba(255, 255, 0, 0.1)', 'Moderate'),
+            (100, 150, 'rgba(255, 126, 0, 0.1)', 'Unhealthy (Sensitive)'),
+            (150, 200, 'rgba(255, 0, 0, 0.1)', 'Unhealthy'),
+            (200, 300, 'rgba(143, 63, 151, 0.1)', 'Very Unhealthy'),
+        ]
+        
+        for y0, y1, color, label in risk_zones:
+            fig.add_hrect(
+                y0=y0, y1=y1,
+                fillcolor=color,
+                layer="below",
+                line_width=0,
+                annotation_text=label,
+                annotation_position="right",
+                annotation=dict(font_size=10, font_color="gray")
+            )
+        
+        fig.update_layout(
+            xaxis_title="Time",
+            yaxis_title="PM2.5 (µg/m³)",
+            hovermode='x unified',
+            template='plotly_dark',
+            height=500,
+            showlegend=True,
+            legend=dict(
+                yanchor="top",
+                y=0.99,
+                xanchor="left",
+                x=0.01
+            )
+        )
+        
+        st.plotly_chart(fig, use_container_width=True)
+        
+        # Forecast Details with Explanations
+        st.markdown("---")
+        st.subheader("💬 Detailed Forecast & Explanations")
+        
+        # Display forecast cards
+        for idx, row in forecast.iterrows():
+            emoji = get_risk_emoji(row['risk_category'])
+            
+            with st.expander(
+                f"{row['ds'].strftime('%I:%M %p')} - {emoji} {row['risk_category']} (PM2.5: {row['pm25_predicted']:.1f} µg/m³, AQI: {row['aqi']:.0f})",
+                expanded=(idx < 3)  # Expand first 3 hours
+            ):
+                col1, col2 = st.columns([2, 1])
+                
+                with col1:
+                    # Explanation
+                    explanation = forecaster.generate_explanation(row)
+                    st.markdown(f"**Explanation:**")
+                    st.info(explanation)
+                
+                with col2:
+                    # Metrics
+                    st.metric("PM2.5", f"{row['pm25_predicted']:.1f} µg/m³")
+                    st.metric("AQI", f"{row['aqi']:.0f}")
+                    st.metric("Risk", row['risk_category'])
+                
+                # Contributing Factors
+                st.markdown("**Contributing Factors:**")
+                factor_cols = st.columns(4)
+                with factor_cols[0]:
+                    st.metric("Traffic", f"{row['traffic_density']:.0f}/100")
+                with factor_cols[1]:
+                    st.metric("Wind", f"{row['wind_speed']:.1f} km/h")
+                with factor_cols[2]:
+                    st.metric("Temp", f"{row['temperature']:.1f}°C")
+                with factor_cols[3]:
+                    st.metric("Humidity", f"{row['humidity']:.1f}%")
+        
+        # Summary Statistics
+        st.markdown("---")
+        st.subheader("📊 Forecast Summary")
+        
+        sum_col1, sum_col2, sum_col3, sum_col4 = st.columns(4)
+        
+        with sum_col1:
+            st.metric(
+                "Avg PM2.5",
+                f"{forecast['pm25_predicted'].mean():.1f} µg/m³"
+            )
+        
+        with sum_col2:
+            st.metric(
+                "Peak PM2.5",
+                f"{forecast['pm25_predicted'].max():.1f} µg/m³",
+                f"at {forecast.loc[forecast['pm25_predicted'].idxmax(), 'ds'].strftime('%I:%M %p')}"
+            )
+        
+        with sum_col3:
+            # Most common risk category
+            most_common = forecast['risk_category'].mode()[0]
+            st.metric(
+                "Dominant Risk",
+                most_common
+            )
+        
+        with sum_col4:
+            # Hours in unhealthy range
+            unhealthy_hours = len(forecast[forecast['pm25_predicted'] > 100])
+            st.metric(
+                "Unhealthy Hours",
+                f"{unhealthy_hours}/12"
+            )
 
 
 if __name__ == "__main__":
     main()
+

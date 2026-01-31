@@ -43,13 +43,17 @@ AeroGuard is an end-to-end system designed to:
 
 ```
 AeroGuard/
-├── app.py                 # Main Streamlit application
-├── data_gen.py           # Synthetic data generator
-├── requirements.txt      # Python dependencies
-├── data/                 # Generated data files
-├── models/               # Trained ML models
-├── utils/                # Utility functions
-└── assets/               # Static assets (images, etc.)
+├── app.py                     # Main Streamlit application
+├── data_gen.py               # Synthetic data generator
+├── forecasting_engine.py     # Prophet-based ML engine
+├── requirements.txt          # Python dependencies
+├── data/                     # Generated data files
+│   └── air_quality_data.csv
+├── models/                   # Trained ML models
+│   └── prophet_pm25.pkl
+├── utils/                    # Utility functions
+│   └── aqi_utils.py         # AQI calculations
+└── assets/                   # Static assets
 ```
 
 ---
@@ -75,6 +79,18 @@ This will create 30 days of hourly air quality data for 8 sensor locations.
 ```bash
 streamlit run app.py
 ```
+
+### 4. Train Forecasting Model
+
+- Navigate to the **"12-Hour Forecast"** tab
+- Click **"Train Model"** button
+- Wait for Prophet model training to complete (~30 seconds)
+
+### 5. View Forecasts
+
+- Explore the interactive 12-hour PM2.5 forecast chart
+- Read human-readable explanations for each forecast hour
+- Check risk classifications and health advisories
 
 ---
 
@@ -105,15 +121,42 @@ The synthetic data generator creates realistic patterns including:
 - [x] Basic Streamlit app
 - [x] Data verification
 
-**Stage 2: ML Models** 🔄 (Coming Next)
-- [ ] Time-series forecasting
-- [ ] Spatial interpolation
-- [ ] Model explainability
+**Stage 2: ML Models & Forecasting** ✅
+- [x] Prophet-based time-series forecasting
+- [x] 12-hour ahead PM2.5 predictions
+- [x] WHO-based risk classification
+- [x] Human-readable explanations
+- [x] Interactive Plotly visualizations
+- [ ] Spatial interpolation (Kriging)
+- [ ] SHAP model explainability
 
 **Stage 3: UI/UX** ⏳
-- [ ] Interactive dashboards
-- [ ] Heat maps
-- [ ] Health risk assessment
+- [ ] Interactive heatmaps
+- [ ] Persona-based health advisories
+- [ ] Geospatial visualization
+
+---
+
+## 🔮 Forecasting Features
+
+### Prophet Time-Series Model
+- Automatic seasonality detection
+- 95% confidence intervals
+- Multi-variate regression (weather, traffic)
+- Hourly predictions for next 12 hours
+
+### Risk Classification
+Based on WHO PM2.5 air quality standards:
+- 🟢 **Good** (0-50 µg/m³)
+- 🟡 **Moderate** (51-100 µg/m³)
+- 🟠 **Unhealthy for Sensitive** (101-150 µg/m³)
+- 🔴 **Unhealthy** (151-200 µg/m³)
+- 🟣 **Very Unhealthy** (201-300 µg/m³)
+- ⚫ **Hazardous** (300+ µg/m³)
+
+### Explainability Engine
+Provides human-readable insights such as:
+> "Air quality is elevated due to peak morning traffic congestion combined with stagnant wind conditions limiting pollutant dispersion. Sensitive groups should limit outdoor exposure."
 
 ---
 

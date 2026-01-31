@@ -9,9 +9,13 @@ import streamlit as st
 import pandas as pd
 import os
 import time
+import textwrap
 from streamlit_option_menu import option_menu
 import plotly.graph_objects as go
-from datetime import datetime
+from datetime import datetime, timedelta
+import time
+import json
+import streamlit.components.v1 as components
 
 # Import modules
 from streamlit_folium import folium_static
@@ -51,6 +55,16 @@ st.markdown("""
     /* Dark mode background */
     .stApp {
         background-color: #0e1117;
+        color: #ffffff;
+    }
+
+    h1, h2, h3, h4, h5, h6, .stMarkdown, p, span, label, div[data-testid="stMetricValue"], div[data-testid="stMetricLabel"] {
+        color: #f0f2f6 !important;
+    }
+    
+    /* Ensure subheaders aren't dimmed */
+    .css-10trblm, .css-1629p8f, .stHeading { 
+        color: #ffffff !important;
     }
     
     /* Custom metric cards */
@@ -69,6 +83,12 @@ st.markdown("""
         margin: 10px 0;
         border: 3px solid;
         box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
+        height: 480px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
     }
     
     .hero-card-safe {
@@ -285,8 +305,11 @@ def calculate_safe_duration(forecast_df, current_pm25, persona):
         threshold = 60  # Standard for general public
     
     # If current PM2.5 is already bad, immediate risk
-    if current_pm25 > threshold:
-        return 0
+    # If current PM2.5 is already bad, reduced exposure instead of zero
+    if current_pm25 > threshold * 2:
+        return 10 # Minimal exposure
+    elif current_pm25 > threshold:
+        return 30 # Limited exposure
     
     # Count consecutive hours below threshold in forecast
     safe_hours = 0
@@ -303,101 +326,132 @@ def calculate_safe_duration(forecast_df, current_pm25, persona):
     return min(safe_minutes, 240)
 
 
-def calculate_fresh_air_timer(safe_minutes):
+def calculate_cigarette_equivalence(pm25):
     """
-    Determines color based on safe duration.
-    
-    Args:
-        safe_minutes: Safe exposure time in minutes
-        
-    Returns:
-        Tuple of (minutes, color)
+    Converts PM2.5 concentration to equivalent cigarettes smoked.
+    Rule of thumb: 22 ug/m3 ~= 1 cigarette
     """
-    if safe_minutes > 120:
-        return (safe_minutes, "#00FF9D")  # Green - Safe
-    elif safe_minutes > 60:
-        return (safe_minutes, "#FF9900")  # Orange - Warning
-    else:
-        return (safe_minutes, "#FF4B4B")  # Red - Danger
+    return pm25 / 22.0
 
 
-def render_fresh_air_ring(minutes, color):
+def render_cigarette_meter(cigarettes):
     """
-    Renders enhanced SVG glowing ring component with Solar Eclipse design.
+    Renders visual cigarette equivalence meter with smoke animations.
+    """
+    count = round(cigarettes, 1)
     
-    Args:
-        minutes: Safe exposure time in minutes
-        color: Hex color code for ring
+    # Generate cigarette visualization
+    full_cigs = int(cigarettes)
+    partial = cigarettes - full_cigs
+    
+    # Limit max visual cigarettes to avoid clutter (e.g., 20)
+    # If more than 20, we show a "+X" badge
+    display_limit = 15
+    shown_cigs = min(full_cigs, display_limit)
+    remaining_count = 0
+    if full_cigs > display_limit:
+        remaining_count = full_cigs - display_limit
         
-    Returns:
-        HTML string with enhanced SVG ring component
-    """
-    # Determine gradient colors based on risk
-    if color == "#00FF9D":  # Safe (Green)
-        grad_start = "#00FF9D"
-        grad_end = "#00C9FF"
-    elif color == "#FF9900":  # Warning (Orange)
-        grad_start = "#FF9900"
-        grad_end = "#FF5E00"
-    else:  # Danger (Red)
-        grad_start = "#FF4B4B"
-        grad_end = "#FF0000"
+    cig_html_elements = ""
     
-    # Format display text
-    if minutes >= 240:
-        display_text = "240+"
-        subtext = "Safe Indefinitely"
-    elif minutes >= 60:
-        display_text = f"{minutes // 60}h {minutes % 60}m" if minutes % 60 else f"{minutes // 60}h"
-        subtext = "Safe Exposure"
-    else:
-        display_text = f"{minutes}"
-        subtext = "Mins Safe"
-    
-    # Calculate stroke offset for animation (full circle = 283)
-    progress = min(minutes, 60) / 60  # Cap at 60 mins for visual consistency
-    stroke_offset = 283 - (283 * progress)
-    
-    return f"""
-    <div style="display: flex; justify-content: center; align-items: center; padding: 20px;">
-        <div style="position: relative; width: 220px; height: 220px;">
-            <svg viewBox="0 0 100 100" style="transform: rotate(-90deg); width: 100%; height: 100%;">
-                <defs>
-                    <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" style="stop-color:{grad_end}; stop-opacity:1" />
-                        <stop offset="100%" style="stop-color:{grad_start}; stop-opacity:1" />
-                    </linearGradient>
-                    <filter id="glow">
-                        <feGaussianBlur stdDeviation="2.5" result="coloredBlur"/>
-                        <feMerge>
-                            <feMergeNode in="coloredBlur"/>
-                            <feMergeNode in="SourceGraphic"/>
-                        </feMerge>
-                    </filter>
-                </defs>
-                <!-- Background circle -->
-                <circle cx="50" cy="50" r="45" fill="none" stroke="#1E232F" stroke-width="8" />
-                <!-- Animated gradient ring -->
-                <circle cx="50" cy="50" r="45" fill="none" stroke="url(#ringGradient)" stroke-width="8"
-                        stroke-linecap="round"
-                        stroke-dasharray="283"
-                        stroke-dashoffset="{stroke_offset}"
-                        style="filter: url(#glow); transition: stroke-dashoffset 1.5s ease-out;" />
-            </svg>
-            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; font-family: 'Inter', 'Roboto', sans-serif;">
-                <div style="font-size: 48px; font-weight: 800; color: #FFFFFF; text-shadow: 0 0 10px {grad_start};">
-                    {display_text}
-                </div>
-                <div style="font-size: 10px; color: #8b9bb4; letter-spacing: 2px; text-transform: uppercase; margin-top: 5px;">
-                    {subtext}
-                </div>
+    # SVG for a single cigarette
+    # Lit state adds orange glow and smoke animation
+    def get_cig_svg(is_lit=True, opacity=1.0):
+        glow_filter = 'filter: drop-shadow(0 0 5px #ff4500);' if is_lit else ''
+        tip_color = '#ff4500' if is_lit else '#d3d3d3'
+        body_color = '#f0f0f0' 
+        smoke_html = ""
+        
+        if is_lit:
+            smoke_html = """
+            <div class="smoke-container" style="position: absolute; top: -20px; right: 0; width: 10px; height: 20px;">
+                <div class="smoke"></div>
+                <div class="smoke scale-2"></div>
+                <div class="smoke scale-3"></div>
             </div>
+            """
+            
+        return textwrap.dedent(f"""
+        <div style="position: relative; margin: 5px; opacity: {opacity}; transform: rotate(-15deg);">
+            <svg width="60" height="12" viewBox="0 0 60 12" style="{glow_filter}">
+                <!-- Body -->
+                <rect x="0" y="0" width="45" height="12" fill="{body_color}" rx="2" />
+                <!-- Filter -->
+                <rect x="45" y="0" width="15" height="12" fill="#cda434" rx="2" />
+                <!-- Ash/Lit Tip -->
+                <rect x="0" y="0" width="5" height="12" fill="{tip_color}" rx="1" />
+                <!-- Ember details -->
+                {f'<circle cx="2" cy="4" r="1" fill="#fff" opacity="0.5" />' if is_lit else ''}
+                {f'<circle cx="3" cy="8" r="1" fill="#fff" opacity="0.5" />' if is_lit else ''}
+            </svg>
+            {smoke_html}
+        </div>
+        """)
+
+    # Generate icons
+    for i in range(shown_cigs):
+        cig_html_elements += get_cig_svg(is_lit=True)
+        
+    # Partial cigarette (if any)
+    if partial > 0.1 and shown_cigs < display_limit:
+        cig_html_elements += get_cig_svg(is_lit=True, opacity=partial)
+        
+    # Add overflow badge if needed
+    overflow_html = ""
+    if remaining_count > 0:
+        overflow_html = f"""
+        <div style="font-size: 24px; font-weight: 800; color: #ff4500; margin-left: 10px;">
+            +{remaining_count} MORE
+        </div>
+        """
+        
+    # HTML with no indentation to prevent markdown code block detection
+    style_html = """
+<style>
+@keyframes smoke-rise { 0% { opacity: 0; transform: translateY(0) scale(1); } 50% { opacity: 0.6; transform: translateY(-10px) scale(1.5); } 100% { opacity: 0; transform: translateY(-20px) scale(2); } }
+.smoke { position: absolute; background: rgba(255, 255, 255, 0.4); border-radius: 50%; width: 6px; height: 6px; animation: smoke-rise 2s infinite ease-out; }
+.scale-2 { animation-delay: 0.5s; width: 8px; height: 8px; left: -2px; }
+.scale-3 { animation-delay: 1.0s; width: 5px; height: 5px; left: 3px; }
+.cig-container { background: linear-gradient(135deg, #201111 0%, #3a0a0a 100%); border: 3px solid #ff4500; border-radius: 16px; padding: 32px; margin: 10px 0; box-shadow: 0 0 20px rgba(255, 69, 0, 0.2); text-align: center; height: 480px; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.cig-visuals { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; margin: 20px 0; min-height: 80px; }
+</style>
+"""
+
+    content_html = f"""
+<div class="cig-container">
+    <div style="font-size: 14px; color: #ff9a9a; letter-spacing: 2px; text-transform: uppercase;">
+        Health Impact
+    </div>
+    <div style="display: flex; justify-content: center; align-items: baseline; margin-top: 10px;">
+        <div style="font-size: 64px; font-weight: 900; color: #ff4500; text-shadow: 0 0 15px rgba(255, 69, 0, 0.5);">
+            {count}
+        </div>
+        <div style="font-size: 20px; font-weight: 600; color: #ff9a9a; margin-left: 10px;">
+            Cigarettes / Day
         </div>
     </div>
-    <div style="text-align: center; margin-top: 5px;">
-        <div style="font-size: 16px; font-weight: 600; color: #ffffff;">Fresh Air Timer</div>
+    <div class="cig-visuals">
+        {cig_html_elements}
+        {overflow_html}
     </div>
-    """
+    <div style="background: rgba(0,0,0,0.3); padding: 12px; border-radius: 8px; margin-top: 15px;">
+        <div style="color: #ffcccc; font-size: 15px; line-height: 1.5; font-style: italic;">
+            "Breathing this air for 24 hours is equivalent to smoking 
+            <span style="color: #ff4500; font-weight: 700;">{count} cigarettes</span>."
+        </div>
+    </div>
+    <div style="margin-top: 15px; font-size: 11px; color: #885555;">
+        Based on Berkeley Earth rule of thumb: 22 µg/m³ PM2.5 ≈ 1 cigarette
+    </div>
+</div>
+"""
+    
+    raw_html = style_html + content_html
+    # Remove all leading/trailing whitespace from lines and join to form a single line
+    # This ensures Markdown parser never sees 4 spaces at start of line
+    cleaned_html = "".join([line.strip() for line in raw_html.split("\n")])
+    
+    return cleaned_html
 
 
 def generate_ai_insight(traffic_reduction, current_pm25):
@@ -585,10 +639,13 @@ def render_dashboard_page(data):
         st.markdown(hero_html, unsafe_allow_html=True)
     
     with col2:
-        # Dynamic Fresh Air Ring
-        minutes, ring_color = calculate_fresh_air_timer(safe_minutes)
-        ring_html = render_fresh_air_ring(minutes, ring_color)
-        st.markdown(ring_html, unsafe_allow_html=True)
+        # Cigarette Equivalence Meter (Shock Value)
+        # Using 24-hour weighted average PM2.5 or just current for immediate impact
+        # Typically this metric is based on 24h exposure
+        
+        cigs = calculate_cigarette_equivalence(avg_pm25)
+        meter_html = render_cigarette_meter(cigs)
+        st.markdown(meter_html, unsafe_allow_html=True)
     
     st.markdown("---")
     
@@ -739,6 +796,27 @@ def render_analytics_page(data):
         name='95% Confidence',
         showlegend=True
     ))
+
+    # Add vertical line at current time
+    # Use python datetime to avoid pandas Timestamp issues, and separate annotation to avoid Plotly internal calculation errors
+    current_time = historical['timestamp'].iloc[-1].to_pydatetime()
+    
+    fig.add_vline(
+        x=current_time, 
+        line_width=2, 
+        line_dash="dot", 
+        line_color="#00ff00"
+    )
+    
+    fig.add_annotation(
+        x=current_time,
+        y=1.05,
+        yref="paper",
+        text="Current",
+        showarrow=False,
+        font=dict(color="#00ff00"),
+        xanchor="left"
+    )
     
     # AQI zones
     fig.add_hrect(y0=0, y1=50, fillcolor="rgba(0,228,0,0.1)", line_width=0, annotation_text="Good", annotation_position="right")
@@ -1000,9 +1078,10 @@ def main():
                     "text-align": "left",
                     "margin": "0px",
                     "padding": "12px 16px",
+                    "color": "#fafafa",
                     "--hover-color": "#1a1f2e",
                 },
-                "nav-link-selected": {"background-color": "#1e3a8a"},
+                "nav-link-selected": {"background-color": "#1e3a8a", "color": "#ffffff"},
             }
         )
         

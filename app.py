@@ -36,6 +36,16 @@ st.markdown("""
     
     /* Hide the footer "Made with Streamlit" */
     footer {visibility: hidden;}
+
+    /* Hide the top header "navbar" */
+    header {visibility: hidden;}
+    [data-testid="stHeader"] {visibility: hidden;}
+    
+    /* Remove the massive top padding from the main block */
+    .block-container {
+        padding-top: 1rem !important;
+        padding-bottom: 1rem !important;
+    }
     
     /* Dark mode background */
     .stApp {

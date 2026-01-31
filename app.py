@@ -114,7 +114,7 @@ def main():
         st.header("⚙️ Configuration")
         st.markdown("**Stage 1**: Data Verification")
         st.markdown("---")
-        st.info("👨‍💻 **Hackathon Project**\n\nBuilding end-to-end air quality forecasting with spatial interpolation and health risk assessment.")
+        st.info("👨‍💻 **Hack-AI-thon Project**\n\nBuilding end-to-end air quality forecasting with spatial interpolation and health risk assessment.")
     
     # Load data
     data = load_data()

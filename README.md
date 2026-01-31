@@ -2,7 +2,7 @@
 
 **Air Quality Forecasting & Health Risk Assessment System**
 
-A hackathon project that combines advanced time-series forecasting, spatial interpolation, and explainable AI to provide actionable air quality insights for different user personas.
+An advanced AI-powered system that combines time-series forecasting, spatial interpolation, and explainable AI to provide actionable air quality insights for different user personas.
 
 ---
 
@@ -119,7 +119,7 @@ The synthetic data generator creates realistic patterns including:
 
 ## 👨‍💻 Development
 
-Built for a high-stakes hackathon with focus on:
+Built for **Hack-AI-thon** with focus on:
 - **Technical Accuracy** - Robust forecasting & interpolation
 - **Explainability** - Transparent AI decisions
 - **Visual Excellence** - Modern, stunning dark-mode UI
@@ -128,8 +128,8 @@ Built for a high-stakes hackathon with focus on:
 
 ## 📝 License
 
-MIT License - Hackathon Project
+MIT License
 
 ---
 
-**Built with ❤️ for AeroGuard Hackathon**
+**Built with ❤️ for Hack-AI-thon**

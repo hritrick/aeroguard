@@ -1,6 +1,22 @@
 """
-AeroGuard - Spatial Interpolation & Heatmap Engine
-IDW-based pollution mapping for city-wide coverage
+Spatial Interpolation & Heatmap Visualization
+
+IDW-based pollution surface estimation for incomplete sensor coverage.
+Generates interactive Folium heatmaps with WHO risk zone coloring.
+
+This module implements Inverse Distance Weighting (IDW) for spatial interpolation
+of PM2.5 concentration values across geographic regions with sparse sensor coverage.
+
+Classes:
+    SpatialInterpolator: IDW implementation with Haversine distance calculation
+    HeatmapGenerator: Folium map creation and styling engine
+    
+Usage:
+    interpolator = SpatialInterpolator()
+    result = interpolator.interpolate_grid(sensor_data, resolution=50)
+    
+    heatmap_gen = HeatmapGenerator(center_lat, center_lon)
+    map_obj = heatmap_gen.generate_heatmap(sensor_data)
 """
 
 import numpy as np
@@ -13,7 +29,18 @@ from utils.aqi_utils import get_risk_category, get_risk_color
 
 class SpatialInterpolator:
     """
-    Inverse Distance Weighting (IDW) spatial interpolation
+    Inverse Distance Weighting (IDW) spatial interpolation engine.
+    
+    Implements geographic distance-weighted averaging for pollution surface
+    estimation. Uses Haversine formula for accurate geographic distance
+    calculations on the Earth's surface.
+    
+    Attributes:
+        power (int): IDW power parameter controlling distance weight decay
+    
+    Example:
+        >>> interpolator = SpatialInterpolator(power=2)
+        >>> result = interpolator.interpolate_grid(sensor_data, resolution=50)
     """
     
     def __init__(self, power=2):
@@ -160,7 +187,19 @@ class SpatialInterpolator:
 
 class HeatmapGenerator:
     """
-    Generate Folium heatmaps with WHO color scale
+    Interactive Folium heatmap generation with WHO-compliant color coding.
+    
+    Renders geographic air quality data as interactive web maps with
+    spatial interpolation overlays, sensor markers, and risk category legends.
+    
+    Attributes:
+        center_lat (float): Map center latitude coordinate
+        center_lon (float): Map center longitude coordinate  
+        zoom_start (int): Initial map zoom level
+        
+    Example:
+        >>> gen = HeatmapGenerator(19.0760, 72.8777, zoom_start=12)
+        >>> map_obj = gen.generate_heatmap(sensor_data, resolution=50)
     """
     
     def __init__(self, center_lat=19.0760, center_lon=72.8777, zoom_start=12):
@@ -318,12 +357,12 @@ class HeatmapGenerator:
         ">
             <p style="margin: 0; font-weight: bold; text-align: center;">WHO Risk Categories</p>
             <hr style="margin: 5px 0;">
-            <p style="margin: 2px;"><span style="background-color: #00E400; padding: 2px 8px; border-radius: 3px;">⬤</span> Good (0-50)</p>
-            <p style="margin: 2px;"><span style="background-color: #FFFF00; padding: 2px 8px; border-radius: 3px;">⬤</span> Moderate (51-100)</p>
-            <p style="margin: 2px;"><span style="background-color: #FF7E00; padding: 2px 8px; border-radius: 3px;">⬤</span> Unhealthy (S) (101-150)</p>
-            <p style="margin: 2px;"><span style="background-color: #FF0000; padding: 2px 8px; border-radius: 3px; color: white;">⬤</span> Unhealthy (151-200)</p>
-            <p style="margin: 2px;"><span style="background-color: #8F3F97; padding: 2px 8px; border-radius: 3px; color: white;">⬤</span> Very Unhealthy (201-300)</p>
-            <p style="margin: 2px;"><span style="background-color: #7E0023; padding: 2px 8px; border-radius: 3px; color: white;">⬤</span> Hazardous (300+)</p>
+            <p style="margin: 2px;"><span style="background-color: #00E400; width: 12px; height: 12px; display: inline-block; border-radius: 50%; margin-right: 5px;"></span> Good (0-50)</p>
+            <p style="margin: 2px;"><span style="background-color: #FFFF00; width: 12px; height: 12px; display: inline-block; border-radius: 50%; margin-right: 5px;"></span> Moderate (51-100)</p>
+            <p style="margin: 2px;"><span style="background-color: #FF7E00; width: 12px; height: 12px; display: inline-block; border-radius: 50%; margin-right: 5px;"></span> Unhealthy (S) (101-150)</p>
+            <p style="margin: 2px;"><span style="background-color: #FF0000; width: 12px; height: 12px; display: inline-block; border-radius: 50%; margin-right: 5px; border: 1px solid white;"></span> Unhealthy (151-200)</p>
+            <p style="margin: 2px;"><span style="background-color: #8F3F97; width: 12px; height: 12px; display: inline-block; border-radius: 50%; margin-right: 5px; border: 1px solid white;"></span> Very Unhealthy (201-300)</p>
+            <p style="margin: 2px;"><span style="background-color: #7E0023; width: 12px; height: 12px; display: inline-block; border-radius: 50%; margin-right: 5px; border: 1px solid white;"></span> Hazardous (300+)</p>
         </div>
         '''
         
@@ -372,10 +411,9 @@ class HeatmapGenerator:
 
 
 if __name__ == "__main__":
-    # Example usage
-    print("🗺️ AeroGuard Spatial Interpolation Engine")
-    print("=" * 50)
-    
+    """
+    Test harness for spatial interpolation and heatmap generation.
+    """
     # Load data
     import pandas as pd
     df = pd.read_csv('data/air_quality_data.csv')
@@ -384,19 +422,19 @@ if __name__ == "__main__":
     # Get latest data
     latest = df.groupby('sensor_id').last().reset_index()
     
-    print(f"\n📍 Sensors: {len(latest)}")
-    print(f"📊 PM2.5 range: {latest['pm25'].min():.1f} - {latest['pm25'].max():.1f} µg/m³")
+    print(f"\nSensors: {len(latest)}")
+    print(f"PM2.5 range: {latest['pm25'].min():.1f} - {latest['pm25'].max():.1f} µg/m³")
     
     # Test interpolation
     interpolator = SpatialInterpolator(power=2)
     result = interpolator.interpolate_grid(latest, resolution=50)
     
-    print(f"\n✅ Interpolation complete!")
-    print(f"📐 Grid size: {result['lat_mesh'].shape}")
-    print(f"🎨 Value range: {result['values_mesh'].min():.1f} - {result['values_mesh'].max():.1f} µg/m³")
+    print(f"\nInterpolation complete")
+    print(f"Grid size: {result['lat_mesh'].shape}")
+    print(f"Value range: {result['values_mesh'].min():.1f} - {result['values_mesh'].max():.1f} µg/m³")
     
     # Generate heatmap
-    print("\n🗺️ Generating heatmap...")
+    print("\nGenerating heatmap...")
     center_lat = latest['latitude'].mean()
     center_lon = latest['longitude'].mean()
     
@@ -405,4 +443,4 @@ if __name__ == "__main__":
     
     # Save map
     folium_map.save('test_heatmap.html')
-    print("✅ Heatmap saved to test_heatmap.html")
+    print("Heatmap saved to test_heatmap.html")

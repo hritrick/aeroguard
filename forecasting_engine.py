@@ -1,6 +1,22 @@
 """
-AeroGuard - Forecasting & Explainability Engine
-Prophet-based PM2.5 forecasting with human-readable explanations
+Time-Series Forecasting Engine
+
+Prophet-based PM2.5 prediction system with multi-variate regression
+and WHO-compliant risk classification.
+
+This module provides forecasting capabilities for air quality prediction
+using Facebook's Prophet algorithm with custom regressors for meteorological
+and traffic factors.
+
+Dependencies:
+    - prophet: Facebook's time-series forecasting library
+    - pandas: Data manipulation and analysis
+    - numpy: Numerical operations
+    
+Usage:
+    forecaster = AirQualityForecaster()
+    forecaster.train(historical_data)
+    predictions = forecaster.predict(hours_ahead=12)
 """
 
 import pandas as pd
@@ -20,7 +36,22 @@ from utils.aqi_utils import get_risk_category, calculate_aqi, get_risk_color
 
 class AirQualityForecaster:
     """
-    Time-series forecasting for air quality using Facebook Prophet
+    Time-series air quality forecasting using Facebook Prophet.
+    
+    Implements multi-variate regression forecasting for PM2.5 concentration
+    predictions with automatic seasonality detection and confidence intervals.
+    Includes WHO-based risk classification and human-readable explanations.
+    
+    Attributes:
+        model_path (str): Path for model persistence
+        model (Prophet): Trained Prophet model instance
+        training_data (DataFrame): Historical data used for training
+        last_training_time (datetime): Timestamp of last model training
+    
+    Example:
+        >>> forecaster = AirQualityForecaster()
+        >>> forecaster.train(historical_data)
+        >>> forecast = forecaster.predict(hours_ahead=12)
     """
     
     def __init__(self, model_path='models/prophet_pm25.pkl'):
@@ -89,7 +120,6 @@ class AirQualityForecaster:
         Returns:
             Training metrics
         """
-        print("🤖 Training forecasting model...")
         
         # Prepare data
         df = self.prepare_data(historical_data, sensor_id)
@@ -122,9 +152,6 @@ class AirQualityForecaster:
             pickle.dump(self.model, f)
         
         self.last_training_time = datetime.now()
-        
-        print(f"✅ Model trained successfully on {len(df)} data points")
-        print(f"💾 Model saved to {self.model_path}")
         
         return {
             'training_samples': len(df),
@@ -322,14 +349,17 @@ class AirQualityForecaster:
         return explanation
     
     def load_model(self):
-        """Load previously trained model"""
+        """
+        Loads a previously trained and persisted model from disk.
+        
+        Returns:
+            bool: True if model loaded successfully, False otherwise
+        """
         if os.path.exists(self.model_path):
             with open(self.model_path, 'rb') as f:
                 self.model = pickle.load(f)
-            print(f"✅ Model loaded from {self.model_path}")
             return True
         else:
-            print(f"❌ No saved model found at {self.model_path}")
             return False
 
 
@@ -357,10 +387,9 @@ def get_historical_context(df, hours=24):
 
 
 if __name__ == "__main__":
-    # Example usage
-    print("🌍 AeroGuard Forecasting Engine")
-    print("=" * 50)
-    
+    """
+    Test harness for forecasting engine.
+    """
     # Load historical data
     import pandas as pd
     df = pd.read_csv('data/air_quality_data.csv')
@@ -373,10 +402,10 @@ if __name__ == "__main__":
     # Generate 12-hour forecast
     forecast = forecaster.predict(hours_ahead=12)
     
-    print("\n📊 12-Hour Forecast:")
+    print("\n12-Hour Forecast:")
     print(forecast[['ds', 'pm25_predicted', 'aqi', 'risk_category']].to_string())
     
-    print("\n💬 Sample Explanations:")
+    print("\nSample Explanations:")
     for idx in [0, 6, 11]:
         row = forecast.iloc[idx]
         print(f"\n{row['ds'].strftime('%I:%M %p')} - {row['risk_category']}:")

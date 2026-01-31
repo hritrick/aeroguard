@@ -1,6 +1,20 @@
 """
-AeroGuard - Air Quality Forecasting & Health Risk System
-Main Streamlit Application
+AeroGuard Enterprise - Air Quality Forecasting System
+
+Production-grade air quality monitoring and prediction platform with spatial
+interpolation, time-series forecasting, and risk assessment capabilities.
+
+Features:
+    - Real-time sensor data visualization
+    - Prophet-based 12-hour PM2.5 forecasting
+    - IDW spatial interpolation with interactive heatmaps
+    - WHO-compliant risk classification
+
+Dependencies:
+    - streamlit: Web application framework
+    - prophet: Time-series forecasting
+    - folium: Interactive mapping
+    - scipy: Spatial interpolation
 """
 
 import streamlit as st
@@ -14,8 +28,8 @@ from utils.aqi_utils import get_risk_category, get_risk_emoji
 
 # Page configuration
 st.set_page_config(
-    page_title="AeroGuard - Air Quality Forecasting",
-    page_icon="🌍",
+    page_title="AeroGuard Enterprise",
+    page_icon="AG",
     layout="wide",
     initial_sidebar_state="expanded"
 )
@@ -84,17 +98,17 @@ st.markdown("""
 @st.cache_data
 def load_data(file_path='data/air_quality_data.csv'):
     """
-    Load air quality data from CSV
+    Loads air quality data from CSV file.
     
     Args:
-        file_path: Path to CSV file
+        file_path: Path to the CSV data file
         
     Returns:
-        DataFrame with air quality data
+        DataFrame containing air quality data or None if file not found
     """
     if not os.path.exists(file_path):
-        st.error(f"❌ Data file not found: {file_path}")
-        st.info("💡 Please run `python data_gen.py` first to generate the data.")
+        st.error(f"Data file not found: {file_path}")
+        st.info("Please run `python data_gen.py` first to generate the data.")
         return None
     
     try:
@@ -102,79 +116,84 @@ def load_data(file_path='data/air_quality_data.csv'):
         df['timestamp'] = pd.to_datetime(df['timestamp'])
         return df
     except Exception as e:
-        st.error(f"❌ Error loading data: {str(e)}")
+        st.error(f"Error loading data: {str(e)}")
         return None
 
 
 def main():
-    """Main application"""
+    """
+    Main application entry point.
+    
+    Renders the Streamlit dashboard with data overview, forecasting,
+    and spatial coverage visualization tabs.
+    """
     
     # Header
-    st.title("🌍 AeroGuard")
-    st.markdown("### Air Quality Forecasting & Health Risk System")
+    st.title("AeroGuard Enterprise")
+    st.markdown("### Air Quality Forecasting & Risk Assessment")
     st.markdown("---")
     
     # Sidebar
     with st.sidebar:
-        st.header("⚙️ Configuration")
-        st.markdown("**Current Stage**: Forecasting Engine")
+        st.header("Configuration")
+        st.markdown("**System Status**")
         st.markdown("---")
-        st.info("👨‍💻 **Hack-AI-thon Project**\n\nEnd-to-end air quality forecasting with spatial interpolation and health risk assessment.")
+        st.info("Enterprise air quality forecasting with spatial interpolation and predictive analytics.")
         
         # Model status
         import os
         model_exists = os.path.exists('models/prophet_pm25.pkl')
         if model_exists:
-            st.success("✅ Model trained")
+            st.success("Model: Trained")
         else:
-            st.warning("⚠️ Model not trained")
+            st.warning("Model: Not Trained")
     
     # Load data
     data = load_data()
     
     if data is None:
-        st.warning("⚠️ No data available. Please generate synthetic data first.")
+        st.warning("No data available. Please generate synthetic data first.")
         return
     
     # Create tabs
-    tab1, tab2, tab3 = st.tabs(["📊 Data Overview", "🔮 12-Hour Forecast", "🗺️ Map View"])
+    tab1, tab2, tab3 = st.tabs(["Data Overview", "Forecast", "Spatial Coverage"])
     
     # ==================== TAB 1: DATA OVERVIEW ====================
     with tab1:
-        # Success message
-        st.success("✅ Data loaded successfully!")
+        # Data loaded confirmation
+        st.toast("Data loaded successfully", icon="✓")
         
         # Display metrics
         col1, col2, col3, col4 = st.columns(4)
         
         with col1:
             st.metric(
-                label="📊 Total Records",
+                label="Total Records",
                 value=f"{len(data):,}"
             )
         
         with col2:
             st.metric(
-                label="📍 Sensors",
+                label="Active Sensors",
                 value=data['sensor_id'].nunique()
             )
         
         with col3:
             st.metric(
-                label="📅 Days",
+                label="Time Range (Days)",
                 value=f"{(data['timestamp'].max() - data['timestamp'].min()).days}"
             )
         
         with col4:
             st.metric(
-                label="🔬 Parameters",
+                label="Parameters",
                 value=len(['pm25', 'pm10', 'temperature', 'humidity', 'wind_speed', 'traffic_density'])
             )
         
         st.markdown("---")
         
         # Data overview
-        st.subheader("📋 Raw Data Preview")
+        st.subheader("Raw Data Preview")
         st.dataframe(
             data.head(100),
             use_container_width=True,
@@ -183,7 +202,7 @@ def main():
         
         # Data statistics
         st.markdown("---")
-        st.subheader("📈 Data Statistics")
+        st.subheader("Data Statistics")
         
         col1, col2 = st.columns(2)
         
@@ -199,7 +218,7 @@ def main():
         
         # Sensor locations
         st.markdown("---")
-        st.subheader("📍 Sensor Locations")
+        st.subheader("Sensor Locations")
         sensor_info = data.groupby(['sensor_id', 'location_name', 'location_type', 'latitude', 'longitude']).size().reset_index(name='records')
         st.dataframe(sensor_info, use_container_width=True)
     
@@ -210,12 +229,12 @@ def main():
         from forecasting_engine import AirQualityForecaster, get_historical_context
         from utils.aqi_utils import get_risk_emoji
         
-        st.subheader("🔮 12-Hour Air Quality Forecast")
+        st.subheader("12-Hour Air Quality Forecast")
         
         # Train/Load Model Button
         col1, col2 = st.columns([1, 4])
         with col1:
-            if st.button("🤖 Train Model", use_container_width=True):
+            if st.button("Train Model", use_container_width=True):
                 with st.spinner("Training Prophet model..."):
                     forecaster = AirQualityForecaster()
                     metrics = forecaster.train(data)
@@ -236,7 +255,7 @@ def main():
         st.markdown("---")
         
         # Forecast Chart
-        st.subheader("📈 PM2.5 Concentration Forecast")
+        st.subheader("PM2.5 Concentration Forecast")
         
         fig = go.Figure()
         
@@ -318,7 +337,7 @@ def main():
         
         # Forecast Details with Explanations
         st.markdown("---")
-        st.subheader("💬 Detailed Forecast & Explanations")
+        st.subheader("Detailed Forecast & Explanations")
         
         # Display forecast cards
         for idx, row in forecast.iterrows():
@@ -356,7 +375,7 @@ def main():
         
         # Summary Statistics
         st.markdown("---")
-        st.subheader("📊 Forecast Summary")
+        st.subheader("Forecast Summary")
         
         sum_col1, sum_col2, sum_col3, sum_col4 = st.columns(4)
         
@@ -391,7 +410,7 @@ def main():
     
     # ==================== TAB 3: MAP VIEW ====================
     with tab3:
-        st.subheader("🗺️ Spatial Pollution Map")
+        st.subheader("Spatial Pollution Map")
         st.markdown("Interactive heatmap showing interpolated PM2.5 levels across the city using Inverse Distance Weighting (IDW)")
         
         # Controls
@@ -411,7 +430,7 @@ def main():
             show_sensors = st.checkbox("Show Sensor Markers", value=True)
         
         with col3:
-            if st.button("🔄 Refresh Map", use_container_width=True):
+            if st.button("Refresh", use_container_width=True):
                 st.rerun()
         
         st.markdown("---")
@@ -420,7 +439,7 @@ def main():
         latest_data = data.groupby('sensor_id').last().reset_index()
         
         # Display current sensor readings
-        st.subheader("📍 Current Sensor Readings")
+        st.subheader("Current Sensor Readings")
         
         sensor_cols = st.columns(4)
         for idx, (_, sensor) in enumerate(latest_data.head(4).iterrows()):
@@ -452,12 +471,12 @@ def main():
             )
             
             # Display map
-            st.subheader("🌍 Interpolated Air Quality Heatmap")
+            st.subheader("Interpolated Air Quality Heatmap")
             folium_static(folium_map, width=1200, height=600)
         
         # Map info
         st.markdown("---")
-        st.subheader("ℹ️ Map Information")
+        st.subheader("Map Information")
         
         info_col1, info_col2 = st.columns(2)
         
@@ -483,7 +502,7 @@ def main():
         
         # Statistics
         st.markdown("---")
-        st.subheader("📊 Spatial Coverage Statistics")
+        st.subheader("Spatial Coverage Statistics")
         
         stat_col1, stat_col2, stat_col3, stat_col4 = st.columns(4)
         

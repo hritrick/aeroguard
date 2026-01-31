@@ -1,4 +1,4 @@
-# AeroGuard Enterprise
+# AeroGuard
 
 Production-grade air quality forecasting and spatial interpolation platform. Real-time PM2.5 prediction with WHO-compliant risk assessment.
 

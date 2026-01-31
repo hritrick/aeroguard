@@ -52,6 +52,36 @@ st.markdown("""
         margin: 10px 0;
     }
     
+    .health-card {
+        border-radius: 12px;
+        padding: 24px;
+        margin: 10px 0;
+        border: 3px solid;
+    }
+    
+    .health-card-safe {
+        background: linear-gradient(135deg, rgba(0, 255, 0, 0.1), rgba(0, 200, 0, 0.1));
+        border-color: #00ff00;
+    }
+    
+    .health-card-warning {
+        background: linear-gradient(135deg, rgba(255, 165, 0, 0.1), rgba(255, 140, 0, 0.1));
+        border-color: #FFA500;
+    }
+    
+    .health-card-danger {
+        background: linear-gradient(135deg, rgba(255, 0, 0, 0.1), rgba(200, 0, 0, 0.1));
+        border-color: #FF0000;
+    }
+    
+    .insight-card {
+        background: linear-gradient(135deg, #2a2f3e 0%, #1e243e 100%);
+        border-radius: 12px;
+        padding: 20px;
+        border-left: 4px solid #00d4ff;
+        margin: 20px 0;
+    }
+    
     .status-indicator {
         display: inline-block;
         width: 12px;
@@ -103,6 +133,119 @@ st.markdown("""
     }
 </style>
 """, unsafe_allow_html=True)
+
+
+# Health Intelligence Engine
+def get_health_advice(persona, pm25):
+    """
+    Provides persona-specific health advice based on PM2.5 levels.
+    
+    Args:
+        persona: User profile type
+        pm25: Current PM2.5 concentration
+        
+    Returns:
+        Dictionary with status, color, and message
+    """
+    if persona == "Children & Elderly":
+        if pm25 <= 25:
+            return {
+                "status": "Safe",
+                "color": "#00ff00",
+                "message": "Air quality is excellent. Safe for outdoor activities.",
+                "card_class": "health-card-safe"
+            }
+        elif pm25 <= 35:
+            return {
+                "status": "Warning",
+                "color": "#FFA500",
+                "message": "Moderate air quality. Limit prolonged outdoor exposure.",
+                "card_class": "health-card-warning"
+            }
+        else:
+            return {
+                "status": "Danger",
+                "color": "#FF0000",
+                "message": "Respiratory risk high. Keep windows closed. Stay indoors.",
+                "card_class": "health-card-danger"
+            }
+    
+    elif persona == "Athletes / Outdoor Workers":
+        if pm25 <= 50:
+            return {
+                "status": "Safe",
+                "color": "#00ff00",
+                "message": "Good conditions for outdoor training and work.",
+                "card_class": "health-card-safe"
+            }
+        elif pm25 <= 100:
+            return {
+                "status": "Warning",
+                "color": "#FFA500",
+                "message": "Reduce intensity of outdoor activities. Take frequent breaks.",
+                "card_class": "health-card-warning"
+            }
+        else:
+            return {
+                "status": "Danger",
+                "color": "#FF0000",
+                "message": "Avoid high-intensity outdoor training. Risk of respiratory stress.",
+                "card_class": "health-card-danger"
+            }
+    
+    else:  # General Public
+        if pm25 <= 50:
+            return {
+                "status": "Safe",
+                "color": "#00ff00",
+                "message": "Air quality is acceptable for outdoor activities.",
+                "card_class": "health-card-safe"
+            }
+        elif pm25 <= 100:
+            return {
+                "status": "Moderate",
+                "color": "#FFA500",
+                "message": "Air quality is acceptable for most people. Sensitive groups should limit prolonged exposure.",
+                "card_class": "health-card-warning"
+            }
+        else:
+            return {
+                "status": "Danger",
+                "color": "#FF0000",
+                "message": "Unhealthy air quality. Everyone should reduce outdoor activities.",
+                "card_class": "health-card-danger"
+            }
+
+
+def generate_insight(row):
+    """
+    Generates explainable insights for why AQI is at current level.
+    
+    Args:
+        row: DataFrame row with sensor data
+        
+    Returns:
+        Insight text explaining pollution drivers
+    """
+    traffic = row.get('traffic_density', 0)
+    wind = row.get('wind_speed', 10)
+    pm25 = row.get('pm25', 0)
+    
+    insights = []
+    
+    if traffic > 80:
+        insights.append("High traffic congestion is the primary pollution driver")
+    
+    if wind < 5:
+        insights.append("Stagnant wind conditions are preventing pollutant dispersion")
+    
+    if pm25 > 100 and len(insights) == 0:
+        insights.append("Pollution levels are elevated due to seasonal atmospheric conditions")
+    
+    if len(insights) == 0:
+        insights.append("Pollution levels are consistent with seasonal averages")
+    
+    return ". ".join(insights) + "."
 
 
 @st.cache_data
@@ -169,16 +312,54 @@ def render_fresh_air_timer(current_pm25, threshold=50):
     st.markdown(card_html, unsafe_allow_html=True)
 
 
+def render_health_recommendation(persona, pm25):
+    """
+    Renders personalized health recommendation card.
+    
+    Args:
+        persona: User profile type
+        pm25: Current PM2.5 concentration
+    """
+    advice = get_health_advice(persona, pm25)
+    
+    card_html = f"""
+    <div class="{advice['card_class']} health-card">
+        <h3 style="margin: 0 0 15px 0; color: #ffffff; font-size: 20px; font-weight: 700;">
+            Personalized Health Recommendation
+        </h3>
+        <div style="font-size: 18px; font-weight: 600; color: {advice['color']}; margin: 10px 0;">
+            Status: {advice['status']}
+        </div>
+        <div style="color: #c9d1d9; font-size: 15px; line-height: 1.6; margin-top: 12px;">
+            {advice['message']}
+        </div>
+        <div style="color: #8b949e; font-size: 13px; margin-top: 15px;">
+            Profile: {persona}
+        </div>
+    </div>
+    """
+    
+    st.markdown(card_html, unsafe_allow_html=True)
+
+
 def render_dashboard_page(data):
     """Dashboard page with key metrics"""
     st.title("Dashboard")
     st.markdown("### System Overview")
     
+    # Get persona from session state
+    persona = st.session_state.get('selected_persona', 'General Public')
+    
     # Get latest readings
     latest_data = data.groupby('sensor_id').last().reset_index()
     avg_pm25 = latest_data['pm25'].mean()
     
-    # Fresh Air Timer
+    # Personalized Health Recommendation (Full Width)
+    render_health_recommendation(persona, avg_pm25)
+    
+    st.markdown("---")
+    
+    # Fresh Air Timer and Key Metrics
     col1, col2 = st.columns([1, 2])
     
     with col1:
@@ -238,7 +419,7 @@ def render_dashboard_page(data):
 
 
 def render_analytics_page(data):
-    """Analytics page with forecast"""
+    """Analytics page with forecast, insights, and what-if simulator"""
     from forecasting_engine import AirQualityForecaster, get_historical_context
     
     st.title("Analytics")
@@ -259,6 +440,25 @@ def render_analytics_page(data):
         return
     
     forecast = forecaster.predict(hours_ahead=12)
+    
+    # What-If Simulator
+    st.markdown("---")
+    st.subheader("What-If Simulator: Traffic Impact Analysis")
+    
+    traffic_reduction = st.slider(
+        "Simulate Traffic Reduction (%)",
+        min_value=0,
+        max_value=50,
+        value=0,
+        step=5,
+        help="See the projected impact of reducing traffic congestion on air quality"
+    )
+    
+    # Calculate projected PM2.5 based on traffic reduction
+    # Assumption: 1% traffic reduction = ~0.3% PM2.5 reduction
+    forecast['pm25_projected'] = forecast['pm25_predicted'] * (1 - (traffic_reduction * 0.003))
+    forecast['pm25_upper_projected'] = forecast['pm25_upper'] * (1 - (traffic_reduction * 0.003))
+    forecast['pm25_lower_projected'] = forecast['pm25_lower'] * (1 - (traffic_reduction * 0.003))
     
     st.markdown("---")
     
@@ -281,11 +481,23 @@ def render_analytics_page(data):
         x=forecast['ds'],
         y=forecast['pm25_predicted'],
         mode='lines+markers',
-        name='Forecast',
+        name='Forecast (Actual)',
         line=dict(color='#00d4ff', width=3),
         marker=dict(size=8, symbol='circle'),
         showlegend=True
     ))
+    
+    # Add projected line if traffic reduction is applied
+    if traffic_reduction > 0:
+        fig.add_trace(go.Scatter(
+            x=forecast['ds'],
+            y=forecast['pm25_projected'],
+            mode='lines+markers',
+            name=f'Projected ({traffic_reduction}% less traffic)',
+            line=dict(color='#00ff00', width=3, dash='dash'),
+            marker=dict(size=8, symbol='diamond'),
+            showlegend=True
+        ))
     
     fig.add_trace(go.Scatter(
         x=forecast['ds'].tolist() + forecast['ds'].tolist()[::-1],
@@ -315,15 +527,46 @@ def render_analytics_page(data):
     
     st.plotly_chart(fig, use_container_width=True)
     
+    # Explainable Insights Card
+    st.markdown("---")
+    st.subheader("Explainable Insights")
+    
+    latest_row = data.iloc[-1]
+    insight = generate_insight(latest_row)
+    
+    insight_html = f"""
+    <div class="insight-card">
+        <h4 style="margin: 0 0 12px 0; color: #00d4ff; font-size: 16px; font-weight: 600;">
+            Why is the AQI at this level?
+        </h4>
+        <div style="color: #c9d1d9; font-size: 15px; line-height: 1.6;">
+            {insight}
+        </div>
+        <div style="margin-top: 15px; padding-top: 12px; border-top: 1px solid rgba(139, 148, 158, 0.2);">
+            <span style="color: #8b949e; font-size: 13px;">
+                Traffic Density: {latest_row['traffic_density']:.0f}/100 | 
+                Wind Speed: {latest_row['wind_speed']:.1f} km/h | 
+                Current PM2.5: {latest_row['pm25']:.1f} µg/m³
+            </span>
+        </div>
+    </div>
+    """
+    
+    st.markdown(insight_html, unsafe_allow_html=True)
+    
     st.markdown("---")
     st.subheader("Forecast Summary")
     
     sum_col1, sum_col2, sum_col3, sum_col4 = st.columns(4)
     
     with sum_col1:
+        actual_peak = forecast['pm25_predicted'].max()
+        projected_peak = forecast['pm25_projected'].max() if traffic_reduction > 0 else actual_peak
         st.metric(
             "Peak PM2.5",
-            f"{forecast['pm25_predicted'].max():.1f} µg/m³"
+            f"{projected_peak:.1f} µg/m³",
+            delta=f"{projected_peak - actual_peak:.1f}" if traffic_reduction > 0 else None,
+            delta_color="inverse"
         )
     
     with sum_col2:
@@ -453,11 +696,31 @@ def main():
     Main application entry point with sidebar navigation.
     """
     
+    # Initialize session state for persona
+    if 'selected_persona' not in st.session_state:
+        st.session_state['selected_persona'] = 'General Public'
+    
     with st.sidebar:
-        if os.path.exists("assets/logo3.png"):
-            st.image("assets/logo3.png", width=200)
+        if os.path.exists("assets/logo.png"):
+            st.image("assets/logo.png", width=200)
         else:
             st.title("AeroGuard")
+        
+        st.markdown("---")
+        
+        # Persona Selector
+        st.markdown("### User Profile")
+        selected_persona = st.selectbox(
+            "Select your profile",
+            options=["General Public", "Children & Elderly", "Athletes / Outdoor Workers"],
+            key="persona_selector",
+            label_visibility="collapsed"
+        )
+        
+        # Update session state
+        st.session_state['selected_persona'] = selected_persona
+        
+        st.markdown("---")
         
         selected = option_menu(
             menu_title=None,

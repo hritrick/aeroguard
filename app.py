@@ -7,6 +7,11 @@ import streamlit as st
 import pandas as pd
 import os
 
+# Import modules
+from streamlit_folium import folium_static
+from spatial_engine import HeatmapGenerator
+from utils.aqi_utils import get_risk_category, get_risk_emoji
+
 # Page configuration
 st.set_page_config(
     page_title="AeroGuard - Air Quality Forecasting",
@@ -386,10 +391,6 @@ def main():
     
     # ==================== TAB 3: MAP VIEW ====================
     with tab3:
-        from streamlit_folium import folium_static
-        from spatial_engine import HeatmapGenerator
-        from utils.aqi_utils import get_risk_category, get_risk_emoji
-        
         st.subheader("🗺️ Spatial Pollution Map")
         st.markdown("Interactive heatmap showing interpolated PM2.5 levels across the city using Inverse Distance Weighting (IDW)")
         

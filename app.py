@@ -44,7 +44,7 @@ st.markdown("""
     /* Remove the massive top padding from the main block */
     .block-container {
         padding-top: 1rem !important;
-        padding-bottom: 1rem !important;
+        padding-bottom: 5rem !important;
     }
     
     /* Dark mode background */
@@ -287,17 +287,25 @@ def calculate_fresh_air_timer(aqi):
 
 def render_fresh_air_ring(minutes, color):
     """
-    Renders custom SVG glowing ring component for Fresh Air Timer.
+    Renders enhanced SVG glowing ring component with Solar Eclipse design.
     
     Args:
         minutes: Safe exposure time in minutes
         color: Hex color code for ring
         
     Returns:
-        HTML string with SVG ring component
+        HTML string with enhanced SVG ring component
     """
-    # Calculate progress (cap at 100 for visual consistency)
-    progress = min(minutes / 2.4, 100)  # 240 mins = 100%
+    # Determine gradient colors based on risk
+    if color == "#00FF9D":  # Safe (Green)
+        grad_start = "#00FF9D"
+        grad_end = "#00C9FF"
+    elif color == "#FF9900":  # Warning (Orange)
+        grad_start = "#FF9900"
+        grad_end = "#FF5E00"
+    else:  # Danger (Red)
+        grad_start = "#FF4B4B"
+        grad_end = "#FF0000"
     
     # Format display text
     if minutes >= 240:
@@ -310,27 +318,48 @@ def render_fresh_air_ring(minutes, color):
         display_text = f"{minutes}"
         subtext = "Mins Safe"
     
+    # Calculate stroke offset for animation (full circle = 283)
+    progress = min(minutes, 60) / 60  # Cap at 60 mins for visual consistency
+    stroke_offset = 283 - (283 * progress)
+    
     return f"""
-    <div style="display: flex; justify-content: center; align-items: center; margin-top: 20px;">
+    <div style="display: flex; justify-content: center; align-items: center; padding: 20px;">
         <div style="position: relative; width: 220px; height: 220px;">
-            <svg viewBox="0 0 36 36" style="width: 100%; height: 100%; transform: rotate(-90deg);">
+            <svg viewBox="0 0 100 100" style="transform: rotate(-90deg); width: 100%; height: 100%;">
+                <defs>
+                    <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" style="stop-color:{grad_end}; stop-opacity:1" />
+                        <stop offset="100%" style="stop-color:{grad_start}; stop-opacity:1" />
+                    </linearGradient>
+                    <filter id="glow">
+                        <feGaussianBlur stdDeviation="2.5" result="coloredBlur"/>
+                        <feMerge>
+                            <feMergeNode in="coloredBlur"/>
+                            <feMergeNode in="SourceGraphic"/>
+                        </feMerge>
+                    </filter>
+                </defs>
                 <!-- Background circle -->
-                <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
-                      fill="none" stroke="#333" stroke-width="2.5" />
-                <!-- Progress circle with glow -->
-                <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" 
-                      fill="none" stroke="{color}" stroke-width="2.5" 
-                      stroke-dasharray="{progress}, 100"
-                      style="filter: drop-shadow(0 0 8px {color}); transition: stroke-dasharray 1s ease;" />
+                <circle cx="50" cy="50" r="45" fill="none" stroke="#1E232F" stroke-width="8" />
+                <!-- Animated gradient ring -->
+                <circle cx="50" cy="50" r="45" fill="none" stroke="url(#ringGradient)" stroke-width="8"
+                        stroke-linecap="round"
+                        stroke-dasharray="283"
+                        stroke-dashoffset="{stroke_offset}"
+                        style="filter: url(#glow); transition: stroke-dashoffset 1.5s ease-out;" />
             </svg>
-            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center;">
-                <div style="font-size: 40px; font-weight: 900; color: {color}; text-shadow: 0 0 10px {color};">{display_text}</div>
-                <div style="font-size: 13px; color: #8b949e; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 5px;">{subtext}</div>
+            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; font-family: 'Inter', 'Roboto', sans-serif;">
+                <div style="font-size: 48px; font-weight: 800; color: #FFFFFF; text-shadow: 0 0 10px {grad_start};">
+                    {display_text}
+                </div>
+                <div style="font-size: 10px; color: #8b9bb4; letter-spacing: 2px; text-transform: uppercase; margin-top: 5px;">
+                    {subtext}
+                </div>
             </div>
         </div>
     </div>
-    <div style="text-align: center; margin-top: 15px;">
-        <div style="font-size: 18px; font-weight: 600; color: #ffffff;">Fresh Air Timer</div>
+    <div style="text-align: center; margin-top: 5px;">
+        <div style="font-size: 16px; font-weight: 600; color: #ffffff;">Fresh Air Timer</div>
     </div>
     """
 
@@ -405,10 +434,10 @@ def render_dashboard_page(data):
     avg_aqi = calculate_aqi(avg_pm25)
     
     # Hero Section: Status Card & Fresh Air Ring
-    col1, col2 = st.columns([1.5, 1])
+    col1, col2 = st.columns([1, 1])
     
     with col1:
-        # Real-Time AQI Hero Card (Cleaned up)
+        # Real-Time AQI Hero Card
         advice = get_personalized_health_advice(persona, avg_aqi, avg_pm25)
         
         hero_html = f"""

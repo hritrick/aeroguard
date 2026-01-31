@@ -8,6 +8,7 @@ interpolation, time-series forecasting, and risk assessment capabilities.
 import streamlit as st
 import pandas as pd
 import os
+import time
 from streamlit_option_menu import option_menu
 import plotly.graph_objects as go
 from datetime import datetime
@@ -38,8 +39,8 @@ st.markdown("""
     footer {visibility: hidden;}
 
     /* Hide the top header "navbar" */
-    header {visibility: hidden;}
-    [data-testid="stHeader"] {visibility: hidden;}
+    /* header {visibility: hidden;} */
+    /* [data-testid="stHeader"] {visibility: hidden;} */
     
     /* Remove the massive top padding from the main block */
     .block-container {
@@ -428,6 +429,65 @@ def generate_ai_insight(traffic_reduction, current_pm25):
         insight += f", improving air quality while maintaining {new_status} status."
     
     return insight
+
+
+def render_boot_sequence(city_name="Mumbai"):
+    """
+    Renders a boot sequence animation on first load.
+    
+    Args:
+        city_name: Name of the selected city
+    """
+    boot_placeholder = st.empty()
+    
+    with boot_placeholder.container():
+        st.markdown("""
+        <div style="display: flex; justify-content: center; align-items: center; height: 60vh; flex-direction: column;">
+            <div style="text-align: center;">
+        """, unsafe_allow_html=True)
+        
+        if os.path.exists("assets/logo.png"):
+            st.image("assets/logo.png", width=300)
+        else:
+            st.markdown("""
+                <h1 style="color: #00d4ff; font-size: 48px; font-weight: 900; margin-bottom: 30px;">
+                    AEROGUARD
+                </h1>
+            """, unsafe_allow_html=True)
+            
+        st.markdown("""
+                <div style="font-size: 14px; color: #8b949e; letter-spacing: 2px; text-transform: uppercase; margin-top: 20px;">
+                    Air Quality Intelligence System
+                </div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        time.sleep(0.8)
+        
+        st.markdown("<br><br>", unsafe_allow_html=True)
+        
+        # Boot sequence steps
+        steps = [
+            "Initialize AeroGuard Protocol v2.4...",
+            "Establishing Secure Handshake...",
+            "Requesting Geospatial Permissions... [ACCESS GRANTED]",
+            f"Calibrating Sensors in {city_name}...",
+            "System Online."
+        ]
+        
+        progress_bar = st.progress(0)
+        status_text = st.empty()
+        
+        for i, step in enumerate(steps):
+            status_text.markdown(f"<div style='color: #00d4ff; font-size: 14px; text-align: center;'>{step}</div>", unsafe_allow_html=True)
+            progress_bar.progress((i + 1) / len(steps))
+            time.sleep(0.5)
+        
+        time.sleep(0.3)
+    
+    # Clear the boot sequence
+    boot_placeholder.empty()
 
 
 @st.cache_data
@@ -894,6 +954,14 @@ def main():
         st.session_state['selected_persona'] = 'General Public'
     if 'selected_city' not in st.session_state:
         st.session_state['selected_city'] = 'Mumbai'
+    if 'booted' not in st.session_state:
+        st.session_state['booted'] = False
+    
+    # Run boot sequence only once per session
+    if not st.session_state['booted']:
+        render_boot_sequence(st.session_state['selected_city'])
+        st.session_state['booted'] = True
+        st.rerun()  # Rerun to show the main app after boot
     
     with st.sidebar:
         # Logo

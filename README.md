@@ -158,4 +158,4 @@ MIT License
 
 ---
 
-<sub>Built with ❤️ for Hack-AI-thon</sub>
+Built with ❤️ for Hack-AI-thon
